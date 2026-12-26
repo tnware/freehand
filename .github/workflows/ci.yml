@@ -1,0 +1,59 @@
+name: Library checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deterministic:
+    name: Deterministic tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    env:
+      GOWORK: "off"
+      GOMAXPROCS: "2"
+      GOFLAGS: "-p=2"
+      GOMEMLIMIT: "768MiB"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: ${{ !env.ACT }}
+      - name: Check formatting and module hygiene
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Run gofmt on:\n%s\n' "$unformatted"
+            exit 1
+          fi
+          go mod tidy -diff
+          go mod verify
+          git diff --check
+      - name: Test contracts, ownership, and examples
+        run: go test -mod=readonly -parallel=2 -timeout=5m ./...
+      - name: Race checks on supported native runners
+        if: runner.os != 'Windows'
+        env:
+          CGO_ENABLED: "1"
+        run: go test -mod=readonly -race -parallel=2 -timeout=5m ./...
+      - name: Vet
+        run: go vet -mod=readonly ./...
+      - name: Verify module files remain unchanged
+        run: git diff --exit-code -- go.mod go.sum

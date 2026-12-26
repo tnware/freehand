@@ -1,0 +1,166 @@
+package managedruntime
+
+import (
+	"context"
+	"errors"
+	"math"
+	"os"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
+)
+
+func (s *worker) inspect(ctx context.Context) error {
+	backend, models, err := s.adapter.Inspect(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if errors.Is(err, os.ErrNotExist) {
+		s.status.Backend = ""
+		s.status.Models = []Model{}
+		if s.process == nil {
+			s.status.State = "not_installed"
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.status.Backend = backend
+	s.status.Models = append([]Model{}, models...)
+	if s.process == nil {
+		s.status.State = "installed"
+	} else {
+		s.status.State = "running"
+	}
+	return nil
+}
+
+type backendInstaller interface {
+	InstallBackend(context.Context, string, func(float64)) (string, error)
+}
+
+func (s *worker) InstallBackend(backend string) error {
+	if backend != "cpu" && backend != "cuda" && backend != "metal" {
+		return errors.New("Choose a supported runtime binary.")
+	}
+	a, ok := s.adapter.(backendInstaller)
+	if !ok {
+		return errors.New("This provider does not support explicit backend selection.")
+	}
+	// Fence a child whose endpoint was cleared but whose Job Object is still
+	// draining, and prevent another owner starting until publication finishes.
+	owner := s.providerProcess
+	if !owner.mu.TryLock() {
+		return errProviderRunning
+	}
+	if owner.process != nil {
+		select {
+		case <-owner.process.Done():
+			owner.process = nil
+		default:
+			owner.mu.Unlock()
+			return errProviderRunning
+		}
+	}
+	err := s.install(func(ctx context.Context, progress func(float64)) (string, error) {
+		defer owner.mu.Unlock()
+		return a.InstallBackend(ctx, backend, progress)
+	}, true)
+	if err != nil {
+		owner.mu.Unlock()
+	}
+	return err
+}
+
+func (s *worker) Install() error {
+	return s.install(s.adapter.Install, false)
+}
+
+func (s *worker) install(install func(context.Context, func(float64)) (string, error), guard bool) error {
+	return s.run("install", "installing", guard, func(ctx context.Context) error {
+		s.mu.Lock()
+		running := s.process != nil
+		s.mu.Unlock()
+		if running {
+			return ErrBusy
+		}
+		_, err := install(ctx, func(p float64) {
+			if math.IsNaN(p) || math.IsInf(p, 0) {
+				p = -1
+			}
+			if p > 1 {
+				p = 1
+			}
+			if p < 0 {
+				p = -1
+			}
+			s.mu.Lock()
+			s.status.Progress = p
+			s.mu.Unlock()
+			s.notify()
+		})
+		if err != nil {
+			return err
+		}
+		return s.inspect(ctx)
+	})
+}
+
+func (s *worker) RefreshCatalog() error { return s.run("catalog", "", false, s.inspect) }
+
+func (s *worker) DownloadModel(id string) error {
+	if !s.supportsModel(id) {
+		return errors.New("Choose a supported managed speech model.")
+	}
+	return s.runOperation("download", "installing", false, id, func(ctx context.Context) error {
+		if err := s.adapter.Pull(ctx, id, func(p AcquisitionProgress) { s.acquisitionProgress(ctx, p) }); err != nil {
+			return err
+		}
+		if err := s.inspect(ctx); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, model := range s.status.Models {
+			if model.ID == id && model.Installed {
+				return nil
+			}
+		}
+		return artifact.ErrIntegrity
+	})
+}
+
+func (s *worker) RemoveModel(id string) error {
+	if !s.supportsModel(id) {
+		return errors.New("Choose a supported managed speech model.")
+	}
+	return s.run("remove_model", "", true, func(ctx context.Context) error {
+		s.mu.Lock()
+		selected := s.configuration.Model == id || s.configuration.SpeechModel == id
+		s.mu.Unlock()
+		if selected {
+			if err := s.stopProcess(ctx); err != nil {
+				return err
+			}
+		}
+		if err := s.adapter.RemoveModel(ctx, id); err != nil {
+			return err
+		}
+		return s.inspect(ctx)
+	})
+}
+
+func (s *worker) Remove() error {
+	return s.run("remove", "stopping", true, func(ctx context.Context) error {
+		if err := s.stopProcess(ctx); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.outputLaunch++
+		s.output.clear()
+		s.mu.Unlock()
+		if err := s.adapter.Remove(ctx); err != nil {
+			return err
+		}
+		return s.inspect(ctx)
+	})
+}

@@ -1,0 +1,6 @@
+# Local Go workspaces and development output.
+go.work
+go.work.sum
+*.test
+*.exe
+coverage.out

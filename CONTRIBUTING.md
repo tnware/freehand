@@ -1,0 +1,51 @@
+# Contributing
+
+Requires Go 1.27. Remote client work needs only Go. Native process tests run on the relevant OS; race testing requires a supported Go race target and C compiler. macOS runtime ownership and listener checks must be tested on macOS.
+
+## Local checks
+
+Run independently of any application workspace:
+
+```sh
+GOWORK=off GOMAXPROCS=2 go test -p=2 -parallel=2 -timeout=5m ./...
+GOWORK=off GOMAXPROCS=2 go test -p=2 -race -parallel=2 -timeout=5m ./...
+GOWORK=off GOMAXPROCS=2 go vet -p=2 ./...
+git diff --check
+```
+
+In PowerShell, set `$env:GOWORK = 'off'` and `$env:GOMAXPROCS = '2'`, then use the same Go commands without the prefixes. Format edited Go files with `gofmt`. Examples compile as part of the test suite; do not add live endpoint or model invocations to tests.
+
+The root architecture tests inspect the resolved package/module graph with workspace mode disabled. They reject imports or dependencies on Freehand, Wails, and SQLite, and ensure the portable clients do not depend on managed runtime supervision. A clean library checkout must pass without the Freehand repository, generated bindings, frontend assets, or an application database.
+
+## Ownership
+
+[ARCHITECTURE.md](ARCHITECTURE.md) records package dependencies, state ownership, and the host boundary. Keep it aligned when adding or moving a package.
+
+Keep wire contracts and their fixtures in `inference`/`realtime`, backend capability definitions in `compatibility`, and model-specific restrictions in `modelprofile`. Keep installation, catalog, process lifetime, and bounded output under `managedruntime`; its artifact and process packages stay private. Audio device access, application settings, credential persistence, workflow fallback, and UI belong to consumers.
+
+Preserve existing protocol fixtures and move tests with their owner. A new model or backend needs explicit per-role qualification, option and language restrictions, request/response fixtures, cancellation and failure handling, and public documentation. Do not infer behavior from inventory IDs. Generic support does not justify exposing specialized controls.
+
+Binary recipes must use official pinned artifacts, expected sizes and checksums, supported layouts, and host-specific admission. Model catalog changes need immutable provenance and integrity expectations. Catalog and health tests must remain metadata-only. Never iterate through model inventories to execute, preload, or smoke-test them.
+
+Changes to credentials, streaming boundaries, process ownership, installation rollback, or shutdown require tests of the relevant failure paths. Keep output bounded and memory-only. Do not add arbitrary command-line flags, persistent child output, or implicit remote fallback.
+
+## Evidence and releases
+
+Keep deterministic tests, builds, native process execution, and live model acceptance separate in review notes. Windows process tests cannot establish macOS behavior; cross-compilation cannot establish native acceptance. Tests involving an official binary archive are opt-in and metadata-only. Interactive/model acceptance must name one explicitly selected model and its resource limits, and must not become an automatic CI test.
+
+The workflow runs deterministic tests on Windows, macOS, and Linux and race tests on macOS and Linux. It has read-only access and does not publish releases. Keep local absolute paths and workspace replacements out of the module.
+
+## Local workflow rehearsal with act
+
+Use a current `act` (0.2.86 or newer), Docker, and an image with Node.js and a C compiler. List jobs first, then select exactly one Linux matrix entry. The workflow bounds Go build/test parallelism; add container resource limits as well:
+
+```sh
+act -l -W .github/workflows/ci.yml
+act workflow_dispatch -W .github/workflows/ci.yml -j deterministic --matrix os:ubuntu-latest --container-options "--cpus=2 --memory=3g --memory-swap=3g --pids-limit=256" --container-daemon-socket - --no-cache-server --rm
+```
+
+For an isolated bridge network, create a task-specific Docker network and select it with `--network NAME`; Docker's built-in `bridge` does not support act's network aliases. Remove that task network after the container exits.
+
+Map `ubuntu-latest` explicitly to your chosen image with `-P ubuntu-latest=IMAGE`. Use `--pull=false` for an image already present locally. The checks require no publication credentials.
+
+`act` does not enforce every GitHub feature, including job timeouts, permissions and concurrency. Monitor the one selected job and stop it if it stalls. A Linux container checks workflow wiring and portable fixtures; it cannot establish native Windows/macOS behavior, GitHub token permissions, branch protection, or release publication. Record the image, act version, selected job, resource limits, and deviations alongside results.
