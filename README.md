@@ -20,17 +20,15 @@ Clients can be imported without runtime management. Runtime management can be us
 
 The host owns microphone capture, playback, credentials and coherent request snapshots, preferences and persistence, UI, consent, cleanup fallback, history, and text delivery. This module has no Wails, SQLite, capture-device, hotkey, clipboard, or insertion dependency. Local execution currently uses owned child processes; an in-process inference backend is not implemented.
 
-## Try it in another Go module
+## Install
 
-Import the packages you need, such as `go.tnw.sh/freehand/inference`. To work directly from source before the first tagged release, clone the library next to your project. Run these commands from your project directory with an existing `go.mod`.
+From a project with a `go.mod`, add the package you need. For completed transcription, file streaming, text cleanup, and speech synthesis, use the inference client.
 
 ```sh
-git clone https://github.com/tnware/freehand.git ../freehand
-go work init . ../freehand
-go test ./...
+go get go.tnw.sh/freehand/inference@latest
 ```
 
-If you already use a workspace, run `go work use ../freehand` instead of initializing another one. Keep local workspace paths out of published module files.
+For a streaming session, use `go get go.tnw.sh/freehand/realtime@latest`. Go records the selected revision in your module. To choose a specific commit, replace `latest` with its Git hash.
 
 ## Client use
 
