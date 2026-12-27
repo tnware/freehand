@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/tnware/freehand/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* **managedruntime:** offer Vulkan for AMD and Intel graphics ([9755ac9](https://github.com/tnware/freehand/commit/9755ac9de6df2f77a9b3dd7527fc28a07c4d62c3))
+* **managedruntime:** run Qwen3-ASR and Voxtral with llama.cpp ([9755ac9](https://github.com/tnware/freehand/commit/9755ac9de6df2f77a9b3dd7527fc28a07c4d62c3))
+* **managedruntime:** update llama.cpp to b13171 and whisper.cpp to v1.9.6 ([2ba4711](https://github.com/tnware/freehand/commit/2ba471103845aa443e003606e0cffc26e624b4e4))
+* **managedruntime:** update NeMo-Speech.cpp to v0.4.0 ([35c9165](https://github.com/tnware/freehand/commit/35c9165c1b9b3fd0e8aaa9491799643829e385f5))
+* support independent local runtime hosts and batch transcription ([#5](https://github.com/tnware/freehand/issues/5)) ([5c4d59b](https://github.com/tnware/freehand/commit/5c4d59b487209308966c933cf8d6b55f03433b4f))
+* transcribe with llama.cpp ([1d22fe8](https://github.com/tnware/freehand/commit/1d22fe805b735f4aef5468b8884010ff41c8ea29))
+
+
+### Bug Fixes
+
+* **managedruntime:** give NeMo a short folder path on Windows ([8eda719](https://github.com/tnware/freehand/commit/8eda71977d44e8cdf1dddb9633b32b89b8582763))
+* **managedruntime:** limit progress updates while installing an engine ([5095691](https://github.com/tnware/freehand/commit/509569124f9869c692a011cac7fe4c82954e055b))
+
+
+### Performance Improvements
+
+* **managedruntime:** stop rereading unchanged files at every start ([d6a8b79](https://github.com/tnware/freehand/commit/d6a8b79d268e8008bbc6793d8ff608d9d4e253dc))
+
 ## 0.1.0 (2026-12-27)
 
 This is the first standalone release of `go.tnw.sh/freehand`. Go applications can use the speech clients with an existing server or manage a local runtime. ([f008dc7](https://github.com/tnware/freehand/commit/f008dc7a487def33e18bcbfbcc892734cc6b4c4f))
