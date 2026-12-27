@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -36,8 +37,8 @@ func WithManagedEndpointFixture(t *testing.T, exercise func(runtimeEndpoint)) {
 	if err != nil || backend != "cpu" || len(models) != 3 || models[0].Installed {
 		t.Fatalf("inspect %s %+v %v", backend, models, err)
 	}
-	if len(*calls) != 1 || (*calls)[0] != "--json model list" {
-		t.Fatal(calls)
+	if len(*calls) != 0 {
+		t.Fatalf("inspection ran the runtime: %v", *calls)
 	}
 	if err := a.Pull(ctx, "nemotron-3.5", nil); err != nil {
 		t.Fatal(err)
@@ -101,22 +102,26 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 	if err := artifact.Install(ctx, root, recipe.Bundle, artifact.HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	original := modelSpecs["nemotron-3.5"]
 	spec := original
 	spec.size = 7
 	spec.sha256 = fmt.Sprintf("%x", sha256.Sum256([]byte("fixture")))
 	modelSpecs["nemotron-3.5"] = spec
 	t.Cleanup(func() { modelSpecs["nemotron-3.5"] = original })
+	a.modelClient = func() *http.Client {
+		return &http.Client{Transport: provenanceTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != spec.source(FreehandHuggingFace).URL {
+				t.Errorf("unexpected model request %s", r.URL)
+			}
+			return &http.Response{StatusCode: http.StatusOK, ContentLength: 7, Body: io.NopCloser(strings.NewReader("fixture"))}, nil
+		})}
+	}
 	calls := []string{}
 	a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {
 		calls = append(calls, strings.Join(args, " "))
 		p := &fakeProcess{done: make(chan struct{}), closeJob: func() {}}
 		if args[0] == "serve" {
-			if args[1] != "--host" || args[2] != "127.0.0.1" || args[5] != "--asr-model" || args[6] != spec.path(root) {
+			if args[1] != "--host" || args[2] != "127.0.0.1" || args[5] != "--asr-model" || (args[6] != spec.path(root) && args[6] != previousNeMoModels["nemotron-3.5"].path(root)) {
 				t.Fatalf("unsafe serve argv: %v", args)
 			}
 			speech := false
@@ -174,18 +179,7 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 			go server.Serve(listener)
 			return p, nil
 		}
-		if strings.Join(args, " ") == "--json model list" {
-			p.stdout.Write(catalog)
-		} else if strings.Join(args, " ") == "--json model pull "+spec.repo {
-			if err := os.MkdirAll(spec.directory(root), 0700); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(spec.path(root), []byte("fixture"), 0600); err != nil {
-				return nil, err
-			}
-		} else {
-			t.Fatalf("unexpected command %v", args)
-		}
+		t.Errorf("unexpected command %v", args)
 		close(p.done)
 		return p, nil
 	}

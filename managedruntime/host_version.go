@@ -22,7 +22,7 @@ func macOSVersion(value string) uint32 {
 }
 
 func supportsOSVersion(provider ProviderID, os string, version uint32) bool {
-	// The official b10809 macOS server and its dylibs target Ventura 13.3.
-	// This is independent of Freehand's macOS 13.0 application minimum.
-	return os != "darwin" || provider != LlamaCPP || version >= macOSVersion("13.3")
+	// The pinned llama.cpp b10809 and NeMo v0.4.0 macOS binaries target Ventura
+	// 13.3, independently of Freehand's macOS 13.0 application minimum.
+	return os != "darwin" || (provider != LlamaCPP && provider != NeMoSpeechCPP) || version >= macOSVersion("13.3")
 }

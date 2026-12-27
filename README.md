@@ -162,7 +162,7 @@ options.OpenArtifact = func(ctx context.Context, pin managedruntime.ArtifactRequ
 }
 ```
 
-Each request includes the expected size, digest and filename. For release archives and direct model files it also includes the official URL. NeMo model URLs are empty. Supply the pinned model files directly, including Magpie's codec and each extracted tokenizer member. Freehand still runs NeMo's local catalog inspection. It skips the NeMo pull command when a source is configured.
+Each request includes the expected size, digest and filename. For release archives and direct model files it also includes the official URL. URLs are empty for the Magpie bundle. Supply its pinned files directly, including the codec and each extracted tokenizer member. Freehand skips the NeMo pull command when a source is configured.
 
 Return a fresh stream that honors cancellation. The manager closes it, enforces size and digest checks and owns installation. A cache miss or verification failure ends the operation without a network fallback. The host owns authentication and redirects and can set shorter deadlines. For host sources the manager allows ten minutes times the archive count for the entire engine bundle, including extraction and verification. Each model gets 45 minutes including all companions. Omitting the callback keeps the built-in download routes.
 
@@ -176,11 +176,15 @@ The host supplies persistence through `SaveInstances`. For a larger settings tra
 
 | Runtime | Windows x64 | macOS Apple Silicon | macOS Intel |
 | --- | --- | --- | --- |
-| NeMo-Speech.cpp v0.1.0 | CPU or CUDA | Metal | CPU |
+| NeMo-Speech.cpp v0.4.0 | CPU or CUDA | Metal; macOS 13.3+ | CPU; macOS 13.3+ |
 | llama.cpp b10809 | CPU, CUDA | CPU, Metal; macOS 13.3+ | CPU; macOS 13.3+ |
 | whisper.cpp v1.8.3 | CPU, CUDA | No managed server recipe | No managed server recipe |
 
 NeMo automatically selects a fresh installation. Existing pinned Windows Vulkan and Apple Silicon CPU installations remain recognizable. Explicit `InstallBackend` selection applies to llama.cpp and whisper.cpp.
+
+An existing NeMo v0.1.0 installation keeps working with its downloaded models. `Status.UpdateAvailable` reports the newer runtime and `Install` replaces the old one. Until then, `DownloadModel` returns `ErrUpdateRequired`.
+
+The installed Nemotron and Parakeet files keep working after the update. A model with `UpdateAvailable` set has a newer file. Downloading it again installs that file and deletes the old one. The current runtime cannot load the older Magpie voice model, so the update deletes it and Magpie has to be downloaded again.
 
 Recipes are implemented support, not proof that every listed host has passed acceptance for a new revision. Check provider descriptors and host admission for actual availability and accelerator requirements. There are no managed Linux or Windows ARM64 recipes. Remote clients remain usable independently on those hosts.
 

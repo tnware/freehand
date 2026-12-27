@@ -23,10 +23,11 @@ type nemoAdapter struct {
 	source        artifact.Source
 	launch        func(context.Context, string, []string, string, []string) (processHandle, error)
 	listenerOwner func(int, int) (bool, error)
+	modelClient   func() *http.Client
 }
 
 func newAdapter(root string) *nemoAdapter {
-	return &nemoAdapter{root: root, launch: launchOwned, listenerOwner: process.OwnsListener}
+	return &nemoAdapter{root: root, launch: launchOwned, listenerOwner: process.OwnsListener, modelClient: modelClient}
 }
 
 // NeMo's parser accepts arbitrary NEMO_SPEECH_* configuration, including
@@ -48,15 +49,8 @@ func childEnvironment(root string, inherited []string) []string {
 	}
 	return append(env, "NEMO_SPEECH_MODEL_DIR="+filepath.Join(root, "models"))
 }
-func (a *nemoAdapter) executable() string {
-	r, _ := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, "cpu")
-	return filepath.Join(a.root, "runtime", filepath.FromSlash(r.Executable))
-}
-func (a *nemoAdapter) command(ctx context.Context, args ...string) ([]byte, error) {
-	return a.commandProgress(ctx, nil, args...)
-}
-func (a *nemoAdapter) commandProgress(ctx context.Context, sample func(), args ...string) ([]byte, error) {
-	p, err := a.launch(ctx, a.executable(), args, filepath.Join(a.root, "runtime"), childEnvironment(a.root, os.Environ()))
+func (a *nemoAdapter) commandProgress(ctx context.Context, runtime nemoInstallation, sample func(), args ...string) ([]byte, error) {
+	p, err := a.launch(ctx, runtime.executable, args, filepath.Join(a.root, "runtime"), childEnvironment(a.root, os.Environ()))
 	if err != nil {
 		return nil, err
 	}
@@ -90,49 +84,53 @@ func (a *nemoAdapter) commandProgress(ctx context.Context, sample func(), args .
 	}
 	return p.Stdout(), nil
 }
-func (a *nemoAdapter) installedBackend(ctx context.Context) (string, error) {
-	if err := artifact.CheckRoot(a.root); err != nil {
-		return "", err
+
+// installation verifies the runtime on disk against the release it came from.
+func (a *nemoAdapter) installation(ctx context.Context) (nemoInstallation, error) {
+	if err := artifact.Recover(a.root); err != nil {
+		return nemoInstallation{}, err
 	}
-	marker, err := os.ReadFile(filepath.Join(a.root, "runtime", ".backend"))
+	base := filepath.Join(a.root, "runtime")
+	marker, err := os.ReadFile(filepath.Join(base, ".backend"))
 	if err != nil {
-		return "", err
+		return nemoInstallation{}, err
 	}
-	selected, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, string(marker))
+	recipe, ok := installedNeMoRecipe(a.root, string(marker), runtime.GOOS, runtime.GOARCH)
 	if !ok {
-		return "", artifact.ErrIntegrity
+		return nemoInstallation{}, artifact.ErrIntegrity
 	}
-	if err = artifact.Verify(ctx, filepath.Join(a.root, "runtime"), selected.Bundle); err != nil {
-		return "", err
+	if err = artifact.Verify(ctx, base, recipe.Bundle); err != nil {
+		return nemoInstallation{}, err
 	}
-	return string(marker), nil
+	return nemoInstallation{backend: string(marker), version: recipe.version, executable: filepath.Join(base, filepath.FromSlash(recipe.Executable))}, nil
+}
+
+// installedVersion names the release on disk for status, without verifying it.
+func (a *nemoAdapter) installedVersion(backend string) string {
+	recipe, ok := installedNeMoRecipe(a.root, backend, runtime.GOOS, runtime.GOARCH)
+	if !ok {
+		return ""
+	}
+	return recipe.version
 }
 func (a *nemoAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 	if err := a.clearDownloadDiagnostics(); err != nil {
 		return "", nil, err
 	}
-	backend, err := a.installedBackend(ctx)
+	installed, err := a.installation(ctx)
 	if err != nil {
 		return "", nil, err
 	}
-	bounded, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	b, err := a.command(bounded, "--json", "model", "list")
-	if err != nil {
-		return backend, nil, err
-	}
-	models, err := parseCatalog(b)
-	if err != nil {
-		return backend, nil, err
-	}
+	models := (nemoProvider{}).descriptor().Models
 	for i := range models {
-		err := verifyNeMoModel(ctx, a.root, models[i].ID)
+		release, err := installed.installedModel(ctx, a.root, models[i].ID)
 		models[i].Installed = err == nil
+		models[i].UpdateAvailable = err == nil && release.revision != modelSpecs[models[i].ID].revision
 		if ctx.Err() != nil {
-			return backend, nil, ctx.Err()
+			return installed.backend, nil, ctx.Err()
 		}
 	}
-	return backend, models, nil
+	return installed.backend, models, nil
 }
 func releaseClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -146,27 +144,22 @@ func releaseClient() *http.Client {
 
 // Probe driver metadata only, never instantiate an inference backend. CUDA 13
 // requires a recent driver; uncertain/older systems conservatively use CPU.
-func (a *nemoAdapter) chooseAsset(ctx context.Context) artifact.Asset {
+func (a *nemoAdapter) chooseBackend(ctx context.Context) string {
+	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+		return "metal"
+	}
 	if runtime.GOOS != "windows" {
-		backend := "cpu"
-		if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
-			backend = "metal"
-		}
-		r, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, backend)
-		if !ok {
-			return artifact.Asset{}
-		}
-		return r.Archives[0]
+		return "cpu"
 	}
 	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "nvidia-smi.exe")
 	if !filepath.IsAbs(exe) {
-		return assets["cpu"]
+		return "cpu"
 	}
 	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	p, err := a.launch(probe, exe, []string{"--id=0", "--query-gpu=driver_version,compute_cap", "--format=csv,noheader,nounits"}, a.root, childEnvironment(a.root, os.Environ()))
 	if err != nil || p.Wait(probe) != nil {
-		return assets["cpu"]
+		return "cpu"
 	}
 	for _, line := range strings.Split(string(p.Stdout()), "\n") {
 		parts := strings.Split(line, ",")
@@ -176,11 +169,14 @@ func (a *nemoAdapter) chooseAsset(ctx context.Context) artifact.Asset {
 		driver, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
 		capability, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
 		if driver >= 581 && capability >= 7.5 {
-			return assets["cuda"]
+			return "cuda"
 		}
 	}
-	return assets["cpu"]
+	return "cpu"
 }
+
+// Install adds the pinned runtime, or replaces an older or damaged one. The old
+// files stay in place until the new ones verify. Models that still work are kept.
 func (a *nemoAdapter) Install(ctx context.Context, progress func(float64)) (string, error) {
 	if !(nemoProvider{}).descriptor().Supported {
 		return "", ErrUnsupported
@@ -191,47 +187,55 @@ func (a *nemoAdapter) Install(ctx context.Context, progress func(float64)) (stri
 	if err := os.MkdirAll(a.root, 0700); err != nil {
 		return "", err
 	}
-	if backend, err := a.installedBackend(ctx); err == nil {
-		return backend, nil
-	} else if !os.IsNotExist(err) {
+	installed, err := a.installation(ctx)
+	if err == nil && !installed.outdated() {
+		return installed.backend, nil
+	}
+	if err != nil && !os.IsNotExist(err) && !errors.Is(err, artifact.ErrIntegrity) {
 		return "", err
 	}
-	selected := a.chooseAsset(ctx)
-	recipe, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, selected.Backend)
+	backend := a.chooseBackend(ctx)
+	recipe, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, backend)
 	if !ok {
 		return "", ErrUnsupported
 	}
 	if err := installBundle(ctx, a.root, recipe.Bundle, a.source, progress); err != nil {
 		return "", err
 	}
-	if err := artifact.Verify(ctx, filepath.Join(a.root, "runtime"), recipe.Bundle); err != nil {
-		return "", err
-	}
-	return selected.Backend, nil
+	// The update already succeeded. Leftovers are harmless and Pull retries.
+	_ = removeUnusableNeMoModels(a.root)
+	return backend, nil
 }
 func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(AcquisitionProgress)) error {
 	report := acquisitionReporter{emit: progress}
 	report.update(AcquisitionProgress{Phase: "preparing"})
-	spec, ok := modelSpecs[id]
-	if !ok {
+	if _, ok := modelSpecs[id]; !ok {
 		return errors.New("Choose a supported managed speech model.")
 	}
-	_, models, err := a.Inspect(ctx)
+	if err := a.clearDownloadDiagnostics(); err != nil {
+		return err
+	}
+	installed, err := a.installation(ctx)
 	if err != nil {
 		return err
 	}
-	found := false
-	for _, m := range models {
-		if m.ID == id {
-			found = true
-			if m.Installed {
-				return nil
-			}
+	// Current models are only qualified with the current runtime.
+	if installed.outdated() {
+		return ErrUpdateRequired
+	}
+	release := currentNeMoModel(id)
+	if release.verify(ctx, a.root) != nil {
+		if err := a.acquire(ctx, installed, release, id, &report); err != nil {
+			return err
 		}
 	}
-	if !found {
-		return errors.New("The selected model is not in the qualified runtime catalog.")
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	return removePreviousNeMoModel(a.root, id)
+}
+
+func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, release nemoModelRelease, id string, report *acquisitionReporter) error {
 	// An interrupted host transfer can be retried with either source.
 	if id == "magpie-tts" {
 		if err := clearTokenizerStages(a.root); err != nil {
@@ -241,24 +245,29 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
 	if a.source != nil {
-		return acquireNeMoFiles(bounded, a.root, id, a.source, &report)
+		return acquireNeMoFiles(bounded, a.root, id, a.source, report)
 	}
-	_, pullErr := a.commandProgress(bounded, func() {
+	if nemoAcquisitionMethod(id) == FreehandHuggingFace {
+		client := a.modelClient()
+		defer client.CloseIdleConnections()
+		return acquireModel(bounded, a.root, release.modelSpec, artifact.HTTPSource(client), report.emit)
+	}
+	_, pullErr := a.commandProgress(bounded, installed, func() {
 		report.update(nemoModelAcquiredBytes(a.root, id))
-	}, "--json", "model", "pull", spec.repo)
+	}, "--json", "model", "pull", release.repo)
 	if err := a.clearDownloadDiagnostics(); err != nil {
 		return err
 	}
 	if pullErr != nil {
 		return pullErr
 	}
-	if err = artifact.CheckRoot(a.root); err != nil {
+	if err := artifact.CheckRoot(a.root); err != nil {
 		return err
 	}
 	measured := nemoModelAcquiredBytes(a.root, id)
 	measured.Phase = "verifying"
 	report.update(measured)
-	return verifyNeMoModel(ctx, a.root, id)
+	return release.verify(ctx, a.root)
 }
 func (a *nemoAdapter) RemoveModel(ctx context.Context, id string) error {
 	spec, ok := modelSpecs[id]
@@ -271,7 +280,10 @@ func (a *nemoAdapter) RemoveModel(ctx context.Context, id string) error {
 	if err := artifact.CheckRoot(a.root); err != nil {
 		return err
 	}
-	// v0.1.0 has list/pull/info, not remove. Delete only this pinned revision.
+	// The model manager has no remove command. Delete only pinned revisions.
+	if err := removePreviousNeMoModel(a.root, id); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(spec.directory(a.root)); err != nil {
 		return err
 	}
@@ -345,7 +357,7 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 				}
 				if err = metadataJSON(ctx, client, base+"/v1/models", &inventory); err == nil {
 					// Each configured engine was given exact verified local inputs.
-					// v0.1.0 reports the GGUF general.name as the request model identity.
+					// Requests must repeat the identity the server reports.
 					model, speechModel, err := nemoModelIdentities(inventory.Data, speech)
 					if err != nil {
 						return "", "", err
@@ -389,17 +401,19 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 		return nil, runtimeEndpoint{}, errors.New("Choose a supported managed text-to-speech model.")
 	}
 	reportStartupProgress(ctx, "verifying_runtime")
-	backend, err := a.installedBackend(ctx)
+	installed, err := a.installation(ctx)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
-	spec := modelSpecs[id]
+	backend := installed.backend
 	reportStartupProgress(ctx, "verifying_model")
-	if err = verifyNeMoModel(ctx, a.root, id); err != nil {
+	model, err := installed.installedModel(ctx, a.root, id)
+	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
+	var speech nemoModelRelease
 	if speechID != "" {
-		if err = verifyNeMoModel(ctx, a.root, speechID); err != nil {
+		if speech, err = installed.installedModel(ctx, a.root, speechID); err != nil {
 			return nil, runtimeEndpoint{}, err
 		}
 	}
@@ -413,15 +427,15 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	if backend != "cpu" {
 		device = "gpu:0"
 	}
-	args := []string{"serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--asr-model", spec.path(a.root), "--device", device, "--no-ui", "--access-log", "--log-format", "json"}
+	args := []string{"serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--asr-model", model.path(a.root), "--device", device, "--no-ui", "--access-log", "--log-format", "json"}
 	if speechID != "" {
-		args = append(args, "--tts-model", modelSpecs[speechID].path(a.root), "--codec-model", nemoCodecSpec.path(a.root), "--tokenizer-dir", nemoTokenizerDirectory(a.root))
+		args = append(args, "--tts-model", speech.path(a.root), "--codec-model", nemoCodecSpec.path(a.root), "--tokenizer-dir", speech.tokenizerDirectory(a.root))
 	}
 	if backend == "cpu" {
 		args = append(args, "--no-warmup")
 	}
 	reportStartupProgress(ctx, "launching")
-	p, err := a.launch(runtimeProcessContext(ctx), a.executable(), args, filepath.Join(a.root, "runtime"), childEnvironment(a.root, os.Environ()))
+	p, err := a.launch(runtimeProcessContext(ctx), installed.executable, args, filepath.Join(a.root, "runtime"), childEnvironment(a.root, os.Environ()))
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
@@ -433,7 +447,7 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	} else {
 		reportStartupProgress(ctx, "waiting_ready")
 	}
-	model, speechModel, err := a.waitReadyModels(bounded, p, base, port, speechID != "")
+	identity, speechIdentity, err := a.waitReadyModels(bounded, p, base, port, speechID != "")
 	if err != nil {
 		p.Kill()
 		stop, done := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
@@ -443,5 +457,5 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	}
 	// Readiness uses the server origin; speech clients append their routes to
 	// the OpenAI-compatible API base, which includes NeMo's /v1 prefix.
-	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: model, SpeechModel: speechModel, Realtime: q.Realtime, Profile: q.Profile}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, Realtime: q.Realtime, Profile: q.Profile}, nil
 }

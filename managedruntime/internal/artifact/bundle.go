@@ -25,6 +25,16 @@ func bundleArchive(index int) string {
 	return fmt.Sprintf(".release-%d.zip", index)
 }
 
+// Resembles cheaply tells pinned releases apart by the size of the kept archive.
+// It does not establish integrity; call Verify with the matching bundle.
+func Resembles(base string, b Bundle) bool {
+	if len(b.Archives) == 0 {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(base, bundleArchive(0)))
+	return err == nil && info.Mode().IsRegular() && info.Size() == b.Archives[0].Size
+}
+
 // Verify admits only the pinned bundle files and the private backend marker.
 func Verify(ctx context.Context, base string, b Bundle) error {
 	if len(b.Archives) == 0 {

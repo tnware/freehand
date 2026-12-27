@@ -24,6 +24,9 @@ func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source
 	}
 	model := modelSpecs[id]
 	add(model.path(root), model.sha256, model.size)
+	if nemoAcquisitionMethod(id) == FreehandHuggingFace {
+		files[0].pin.URL = model.source(FreehandHuggingFace).URL
+	}
 	if id == "magpie-tts" {
 		add(nemoCodecSpec.path(root), nemoCodecSpec.sha256, nemoCodecSpec.size)
 		for _, member := range nemoTokenizerMembers {
@@ -40,14 +43,13 @@ func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source
 		completed += f.pin.SizeBytes
 	}
 	report.update(AcquisitionProgress{Phase: "verifying", Bytes: total, TotalBytes: total})
-	return verifyNeMoModel(ctx, root, id)
+	return currentNeMoModel(id).verify(ctx, root)
 }
 
-// NeMo v0.1.0 (4f9676226f667d14608487df744f375db87127f8),
-// app/model_store.cpp:716-722 suppresses curl progress for --json AND for
+// NeMo v0.4.0 app/model_store.cpp suppresses curl progress for --json AND for
 // redirected stderr. There is no byte-progress output to parse safely.
-// materialize():1014-1041 writes <pinned filename>.partial, resumes/restarts it,
-// verifies it and renames it to the pinned destination. Observe only metadata
+// materialize() writes <pinned filename>.partial, resumes/restarts it, verifies
+// it and renames it to the pinned destination. Observe only metadata
 // for these exact files while the owned CLI runs; never replace its downloader,
 // open model contents here, scan inventories, or read its diagnostic output.
 func nemoAcquiredBytes(root string, spec modelSpec) AcquisitionProgress {

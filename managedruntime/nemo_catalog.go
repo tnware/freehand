@@ -1,57 +1,19 @@
 package managedruntime
 
-import (
-	"encoding/json"
-	"errors"
-	"slices"
-)
-
+// Nemotron is newer than the file in the v0.4.0 model index: it embeds the
+// tokenizer that custom vocabulary needs. Freehand downloads it by revision
+// instead of asking the model manager, which only knows its own index.
 var modelSpecs = map[string]modelSpec{
-	"nemotron-3.5": {"nvidia/nemotron-3.5-asr-streaming-0.6b", "1c8deaecc64b91f034d73e08dd8b64625eb3395d", "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf", "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae", 741548352},
+	"nemotron-3.5": {"nvidia/nemotron-3.5-asr-streaming-0.6b", "ea30d66debe3740a08b573244286791d423d6b3e", "nemotron-3.5-asr-streaming-0.6b.q8_0.gguf", "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1", 742090464},
 	"parakeet-tdt": {"nvidia/parakeet-tdt-0.6b-v3", "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", "parakeet-tdt-0.6b-v3.q8_0.gguf", "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e", 713975456},
-	"magpie-tts":   {"nvidia/magpie_tts_multilingual_357m", "452ef560f972c38d5fc16476259aac9456453547", "magpie_tts_multilingual_357m.v2602.f16.gguf", "901d299a8b1df016cf81cae0089a7a7c15627b9633d033357e15a47d9a219a75", 448604832},
+	"magpie-tts":   {"nvidia/magpie_tts_multilingual_357m", "19806879b16d3f2ccf28fb112b1bcd16a3c7923e", "magpie_tts_multilingual_357m.v2607.f16.gguf", "30d27551fc4a050e8095139f0185796024493373e83d49443c8ddba33c514e68", 568663328},
 }
 
-func parseCatalog(b []byte) ([]Model, error) {
-	var raw struct {
-		Models []struct {
-			Repo, Revision                       string
-			Aliases, Roles, Commands, Companions []string
-		}
+// Only Magpie needs the model manager, which extracts its tokenizer from ranges
+// of a large tar. Its index matches the pins above.
+func nemoAcquisitionMethod(id string) ModelAcquisitionMethod {
+	if id == "magpie-tts" {
+		return NeMoModelManager
 	}
-	if len(b) > 256<<10 || json.Unmarshal(b, &raw) != nil || len(raw.Models) > 128 {
-		return nil, errors.New("The runtime returned invalid model metadata. Reinstall the runtime.")
-	}
-	out := []Model{}
-	for _, id := range []string{"nemotron-3.5", "parakeet-tdt", "magpie-tts"} {
-		spec := modelSpecs[id]
-		for _, m := range raw.Models {
-			if m.Repo != spec.repo {
-				continue
-			}
-			role := "asr"
-			companionsValid := len(m.Companions) == 0
-			if id == "magpie-tts" {
-				role = "tts"
-				companionsValid = slices.Equal(m.Companions, []string{nemoCodecSpec.repo}) && slices.Contains(m.Roles, "tokenizer")
-				codecValid := false
-				for _, companion := range raw.Models {
-					if companion.Repo == nemoCodecSpec.repo && companion.Revision == nemoCodecSpec.revision && slices.Contains(companion.Roles, "codec") && len(companion.Companions) == 0 {
-						codecValid = true
-					}
-				}
-				companionsValid = companionsValid && codecValid
-			}
-			if m.Revision != spec.revision || !slices.Contains(m.Aliases, id) || !slices.Contains(m.Roles, role) || !slices.Contains(m.Commands, "serve") || !companionsValid {
-				return nil, errors.New("The runtime catalog is not qualified for this release. Reinstall the runtime.")
-			}
-			q := (nemoProvider{}).model(id)
-			out = append(out, q)
-			break
-		}
-	}
-	if len(out) == 0 {
-		return nil, errors.New("No qualified speech models are available in this runtime.")
-	}
-	return out, nil
+	return FreehandHuggingFace
 }
