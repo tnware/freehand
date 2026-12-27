@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"testing"
-	"time"
 
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/managedruntime"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/realtime"
@@ -23,7 +23,7 @@ func TestManagedEndpointReachesSpeechClients(t *testing.T) {
 				clientCompatibilityProfile := compatibility.NeMoSpeechV1
 				client := inference.New()
 				t.Run("completed microphone", func(t *testing.T) {
-					ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+					ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 					defer cancel()
 					result, err := client.Transcribe(ctx, inference.TranscriptionRequest{Endpoint: inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}, Model: ep.Model, Language: "", WAV: []byte("fixture"), CompatibilityProfile: clientCompatibilityProfile, ModelProfile: clientModelProfile})
 					if err != nil || result.Text != "fixture transcript" {
@@ -31,7 +31,7 @@ func TestManagedEndpointReachesSpeechClients(t *testing.T) {
 					}
 				})
 				t.Run("audio file", func(t *testing.T) {
-					ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+					ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 					defer cancel()
 					wav := []byte("fixture")
 					result, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{Endpoint: inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}, Model: ep.Model, Language: "", Filename: "fixture.wav", Size: int64(len(wav)), Reader: bytes.NewReader(wav), Stream: false, Callbacks: inference.FileTranscriptionCallbacks{}, CompatibilityProfile: clientCompatibilityProfile, ModelProfile: clientModelProfile})
@@ -42,7 +42,7 @@ func TestManagedEndpointReachesSpeechClients(t *testing.T) {
 			})
 		}
 		t.Run("realtime handshake", func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 			defer cancel()
 			cfg := realtime.Options{
 				BaseURL:              ep.BaseURL,

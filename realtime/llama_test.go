@@ -8,10 +8,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/pcm"
 )
@@ -39,7 +39,7 @@ func TestLlamaProtocolAndFinalAuthority(t *testing.T) {
 					return
 				}
 				defer c.CloseNow()
-				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(r.Context(), testwait.Limit)
 				defer cancel()
 				send := func(value string) { _ = c.Write(ctx, websocket.MessageText, []byte(value)) }
 				if scenario == "not-live" {

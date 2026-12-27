@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/pcm"
 	"go.tnw.sh/freehand/realtime"
@@ -46,7 +46,7 @@ func TestRealtimeExample(t *testing.T) {
 		send(`{"type":"input_audio_buffer.committed"}`)
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	cfg := realtime.Options{
 		BaseURL: server.URL, AllowInsecureHTTP: true, AuthenticationMode: realtime.AuthenticationModeNone,

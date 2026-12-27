@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 type boundedOutput struct {
@@ -60,7 +62,7 @@ func (p *fakeProcess) Wait(ctx context.Context) error {
 		select {
 		case <-p.done:
 			return ctx.Err()
-		case <-time.After(4 * time.Second):
+		case <-time.After(testwait.Limit):
 			return errors.New("fixture process did not stop within its deadline")
 		}
 	}

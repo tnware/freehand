@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
@@ -64,7 +65,7 @@ func TestDownloadStreamsProgressBeforeVerifiedTerminal(t *testing.T) {
 	if err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(testwait.Limit)
 	sawTransfer, sawVerify := false, false
 	var operationID uint64
 	for {
@@ -144,7 +145,7 @@ func TestTerminalPublicationAllowsNextAdmission(t *testing.T) {
 	}
 	select {
 	case <-entered:
-	case <-time.After(time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("no terminal notification")
 	}
 	if err := s.RefreshCatalog(); err != nil {

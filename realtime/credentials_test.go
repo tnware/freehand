@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/pcm"
 )
@@ -133,7 +134,7 @@ func TestReflectedCredentialStopsRealtimeCaptureAndDrainsAudio(t *testing.T) {
 			}
 			select {
 			case <-session.Failed():
-			case <-time.After(2 * time.Second):
+			case <-time.After(testwait.Limit):
 				t.Fatal("capture was not notified of rejected credentials")
 			}
 			session.Input().WritePCM(make([]byte, pcm.FrameBytes))
@@ -161,7 +162,7 @@ func credentialFixture(t *testing.T, profile modelprofile.ID, key string, after 
 			return
 		}
 		defer conn.CloseNow()
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), testwait.Limit)
 		defer cancel()
 		_ = conn.Write(ctx, websocket.MessageText, []byte(`{"type":"session.created","session":{"model":"fixture-model"}}`))
 		if _, _, err := conn.Read(ctx); err != nil {

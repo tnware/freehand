@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestIndependentAdmissionDuringIdleCheck(t *testing.T) {
@@ -84,7 +85,7 @@ func TestIndependentAdmissionDuringIdleCheck(t *testing.T) {
 
 func waitInstance(t *testing.T, m *Manager, id, state string) InstanceStatus {
 	t.Helper()
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(testwait.Limit)
 	for {
 		for _, s := range m.GetInstances() {
 			if s.Instance.ID == id && s.Status.State == state && s.Status.Phase == "" {

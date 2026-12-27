@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestManagerReapsDeletedOwnersAndAllowsCompletedIDReuse(t *testing.T) {
@@ -12,7 +14,7 @@ func TestManagerReapsDeletedOwnersAndAllowsCompletedIDReuse(t *testing.T) {
 	var previous uint64
 	for n := 0; n < MaxInstances*3; n++ {
 		i := Instance{ID: "reusable", Name: fmt.Sprintf("Runtime %d", n), Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
-		deadline := time.Now().Add(time.Second)
+		deadline := time.Now().Add(testwait.Limit)
 		for {
 			err := m.SetInstance(i)
 			if err == nil {
@@ -32,7 +34,7 @@ func TestManagerReapsDeletedOwnersAndAllowsCompletedIDReuse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(testwait.Limit)
 	for {
 		m.mu.Lock()
 		retained := len(m.retired)

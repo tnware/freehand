@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestBufferedRequestOwnedUntilTransportClose(t *testing.T) {
@@ -54,7 +54,7 @@ func TestDeniedRedirectReleasesReplayBody(t *testing.T) {
 }
 
 func TestFileReadsEarlyResponseDuringUpload(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	delta := make(chan struct{})
 	uploaded := make(chan error, 1)

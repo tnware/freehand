@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 type recoveryAdapter struct {
@@ -28,7 +30,7 @@ func (a *recoveryAdapter) Inspect(ctx context.Context) (string, []Model, error) 
 }
 func catalogComplete(t *testing.T, s *worker) {
 	t.Helper()
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testwait.Limit)
 	for {
 		s.mu.Lock()
 		busy := s.busy
@@ -91,7 +93,7 @@ func TestCatalogFailureCannotResurrectExitedProcess(t *testing.T) {
 	}
 	awaitConcurrency(t, a.entered)
 	proc.Kill()
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testwait.Limit)
 	for {
 		s.mu.Lock()
 		gone := s.process == nil

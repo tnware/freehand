@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 type gatedInspection struct {
@@ -26,7 +26,7 @@ func (a *gatedInspection) Inspect(ctx context.Context) (string, []Model, error) 
 }
 
 func TestWaitForInspectionThenStart(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	i := Instance{ID: "example-runtime", Name: "Example runtime", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{i}})
@@ -78,7 +78,7 @@ func TestWaitOperationTerminalErrors(t *testing.T) {
 	w := m.workers[i.ID]
 	w.status.Supported = true
 	w.adapter = a
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	if err := m.Initialize(ctx); err != nil {
 		t.Fatal(err)
