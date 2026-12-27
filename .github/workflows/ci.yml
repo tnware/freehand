@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      library: ${{ steps.changes.outputs.library }}
+      systems: ${{ steps.changes.outputs.systems }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,34 +29,53 @@ jobs:
           jq -e 'type == "object" and (length == 0 or (.["."] | type == "string"))' .release-please-manifest.json
       - name: Check the PR diff and select tests
         id: changes
-        if: github.event_name == 'pull_request'
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
+          linux_windows='"ubuntu-latest","windows-latest"'
+          everything="[$linux_windows,\"macos-15\"]"
+          if [ "$EVENT" != pull_request ]; then
+            echo "systems=$everything" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The first parent of GitHub's test merge is the PR base.
+          changed() { ! git diff --quiet HEAD^1 HEAD -- "$@"; }
           git diff --check HEAD^1 HEAD
-          # Run the full matrix for every path except known non-library files.
-          if git diff --quiet HEAD^1 HEAD -- . \
+          if changed .github/workflows; then
+            GOWORK=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          fi
+          # A release PR only edits the version and changelog, but publishes
+          # everything merged since the last one.
+          if changed .release-please-manifest.json; then
+            systems="$everything"
+          # Engine recipes and process ownership differ on a Mac. The clients do not.
+          elif changed go.mod go.sum managedruntime \
+            ':(exclude,glob)managedruntime/**/*_windows.go' \
+            ':(exclude,glob)managedruntime/**/*_windows_test.go' \
+            ':(exclude,glob)**/*.md'; then
+            systems="$everything"
+          # Test every other path except known non-library files.
+          elif changed . \
             ':(exclude,glob)*.md' ':(exclude,glob)**/README.md' \
             ':(exclude).github/pull_request_template.md' \
             ':(exclude,glob).github/workflows/*.yml' ':(exclude,glob).github/workflows/*.yaml' \
-            ':(exclude)release-please-config.json' ':(exclude).release-please-manifest.json'; then
-            echo "library=false" >> "$GITHUB_OUTPUT"
+            ':(exclude)release-please-config.json'; then
+            systems="[$linux_windows]"
           else
-            echo "library=true" >> "$GITHUB_OUTPUT"
+            systems='[]'
           fi
-          if ! git diff --quiet HEAD^1 HEAD -- .github/workflows; then
-            GOWORK=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          fi
+          echo "systems=$systems" >> "$GITHUB_OUTPUT"
 
   deterministic:
     needs: review
-    if: github.event_name == 'workflow_dispatch' || needs.review.outputs.library == 'true'
+    if: needs.review.outputs.systems != '[]'
     name: Deterministic tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: ${{ fromJSON(needs.review.outputs.systems) }}
     env:
       GOWORK: "off"
       GOMAXPROCS: "2"
@@ -85,8 +104,9 @@ jobs:
           go mod tidy -diff
           go mod verify
       - name: Test contracts, ownership, and examples
+        if: runner.os == 'Windows'
         run: go test -mod=readonly -parallel=2 -timeout=5m ./...
-      - name: Race checks on supported native runners
+      - name: Test contracts, ownership, and examples with the race detector
         if: runner.os != 'Windows'
         env:
           CGO_ENABLED: "1"

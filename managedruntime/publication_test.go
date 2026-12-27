@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestInventoryChangeDistinguishesActivityFromSaveFailure(t *testing.T) {
@@ -176,7 +178,7 @@ func TestTerminalPublicationAdmitsNextActionInOrder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("terminal status still rejected the next action: %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("terminal publication missing")
 	}
 	for _, want := range [][2]string{{"first", "running"}, {"first", "succeeded"}, {"second", "running"}, {"second", "succeeded"}} {
@@ -185,7 +187,7 @@ func TestTerminalPublicationAdmitsNextActionInOrder(t *testing.T) {
 			if got.Kind != want[0] || got.Outcome != want[1] {
 				t.Fatalf("publication reordered: %+v, want %v", got, want)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(testwait.Limit):
 			t.Fatal("publication missing")
 		}
 	}

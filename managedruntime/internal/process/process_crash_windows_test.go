@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tnw.sh/freehand/internal/testwait"
 	"golang.org/x/sys/windows"
 )
 
@@ -27,7 +28,7 @@ func TestJobOwnerCrashHelper(t *testing.T) {
 	if err != nil {
 		os.Exit(4)
 	}
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testwait.Limit)
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -49,7 +50,7 @@ func TestJobOwnerCrashHelper(t *testing.T) {
 
 func TestWindowsJobKillsTreeOnOwnerCrash(t *testing.T) {
 	exe, _ := os.Executable()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*testwait.Limit)
 	defer cancel()
 	owner := exec.CommandContext(ctx, exe, "-test.run=^TestJobOwnerCrashHelper$")
 	owner.Env = append(os.Environ(), "FREEHAND_JOB_OWNER_HELPER=1")
@@ -87,7 +88,7 @@ func TestWindowsJobKillsTreeOnOwnerCrash(t *testing.T) {
 	}
 	_ = owner.Wait()
 	for _, handle := range handles {
-		if result, err := windows.WaitForSingleObject(handle, 4000); err != nil || result != windows.WAIT_OBJECT_0 {
+		if result, err := windows.WaitForSingleObject(handle, uint32(testwait.Limit/time.Millisecond)); err != nil || result != windows.WAIT_OBJECT_0 {
 			t.Fatalf("owned process survived owner crash: %d %v", result, err)
 		}
 	}

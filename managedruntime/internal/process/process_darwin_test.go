@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tnw.sh/freehand/internal/testwait"
 	"golang.org/x/sys/unix"
 )
 
@@ -56,7 +57,7 @@ func TestDarwinRuntimeFixture(t *testing.T) {
 		if err != nil {
 			os.Exit(2)
 		}
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(testwait.Limit)
 		for len(p.stdout.bytes()) == 0 && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -78,7 +79,7 @@ func stringTrim(b []byte) string {
 
 func awaitNativeNumber(t *testing.T, p *Process) int {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Limit)
 	for time.Now().Before(deadline) {
 		if n, err := strconv.Atoi(stringTrim(p.stdout.bytes())); err == nil {
 			return n
@@ -91,7 +92,7 @@ func awaitNativeNumber(t *testing.T, p *Process) int {
 
 func awaitNativeExit(t *testing.T, pid int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Limit)
 	for time.Now().Before(deadline) {
 		if unix.Kill(pid, 0) == unix.ESRCH {
 			return
@@ -119,7 +120,7 @@ func TestDarwinOwnedTreeCancellationAndNaturalExit(t *testing.T) {
 			if !natural {
 				cancel()
 			}
-			wait, stop := context.WithTimeout(t.Context(), 5*time.Second)
+			wait, stop := context.WithTimeout(t.Context(), testwait.Limit)
 			defer stop()
 			err = p.Wait(wait)
 			if natural && err != nil {
@@ -138,7 +139,7 @@ func TestDarwinImmediateCommandExit(t *testing.T) {
 	}{{"/usr/bin/true", 0}, {"/usr/bin/false", 1}} {
 		t.Run(filepath.Base(tc.exe), func(t *testing.T) {
 			for i := 0; i < 10; i++ {
-				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 				p, err := launchOwned(ctx, tc.exe, nil, "", nil)
 				if err != nil {
 					cancel()
@@ -203,14 +204,14 @@ func TestDarwinExitBeforeSupervisorRegistration(t *testing.T) {
 					_ = child.Wait()
 				}
 			}()
-			_ = output.(*os.File).SetReadDeadline(time.Now().Add(5 * time.Second))
+			_ = output.(*os.File).SetReadDeadline(time.Now().Add(testwait.Limit))
 			var leaf int
 			if _, err = fmt.Fscanln(output, &leaf); err != nil || leaf <= 0 {
 				t.Fatal("descendant PID missing", err)
 			}
 			// Observe an actual zombie, without Wait (which would release the PID).
 			// No scheduling delay is used to manufacture the registration race.
-			deadline := time.Now().Add(5 * time.Second)
+			deadline := time.Now().Add(testwait.Limit)
 			for {
 				info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 				if err != nil {
@@ -231,7 +232,7 @@ func TestDarwinExitBeforeSupervisorRegistration(t *testing.T) {
 			if tc.invalidQueue {
 				queue = -1 // EBADF must not be mistaken for an already-exited child.
 			}
-			watchdog := time.AfterFunc(5*time.Second, func() { _ = lifeWrite.Close() })
+			watchdog := time.AfterFunc(testwait.Limit, func() { _ = lifeWrite.Close() })
 			defer watchdog.Stop()
 			got := superviseRuntimeChild(queue, child, life, ready)
 			reaped = true
@@ -276,7 +277,7 @@ func TestDarwinParentCrashKillsOwnedTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = parent.Process.Kill(); _ = parent.Wait() })
-	_ = output.(*os.File).SetReadDeadline(time.Now().Add(10 * time.Second))
+	_ = output.(*os.File).SetReadDeadline(time.Now().Add(2 * testwait.Limit))
 	var pids []int
 	if err = json.NewDecoder(output).Decode(&pids); err != nil || len(pids) != 2 {
 		t.Fatal("parent did not establish its owned tree", err)
@@ -304,7 +305,7 @@ func TestDarwinListenerOwnership(t *testing.T) {
 		t.Fatalf("foreign listener adopted: %v %v", owned, err)
 	}
 	p.Kill()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	_ = p.Wait(ctx)
 	if owned, _ := OwnsListener(port, p.pid); owned {

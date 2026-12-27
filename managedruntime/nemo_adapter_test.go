@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
@@ -165,7 +166,7 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 						return
 					}
 					defer conn.CloseNow()
-					ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+					ctx, cancel := context.WithTimeout(r.Context(), testwait.Limit)
 					defer cancel()
 					if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"session.created","session":{"model":"actual GGUF name"}}`)); err != nil {
 						return
@@ -212,7 +213,7 @@ func TestAdapterReadinessUsesServerIdentity(t *testing.T) {
 	p := &fakeProcess{done: make(chan struct{})}
 	a := newAdapter(t.TempDir())
 	a.listenerOwner = func(int, int) (bool, error) { return true, nil }
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	id, err := a.waitReady(ctx, p, srv.URL, 123)
 	if err != nil || id != "GGUF general.name, not alias" {

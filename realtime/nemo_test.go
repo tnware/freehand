@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/pcm"
 )
@@ -28,7 +29,7 @@ func fixtureServer(t *testing.T, after func(context.Context, *websocket.Conn), o
 			return
 		}
 		defer c.CloseNow()
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), testwait.Limit)
 		defer cancel()
 		_ = c.Write(ctx, websocket.MessageText, []byte(`{"type":"session.created","session":{"model":"fixture-model"}}`))
 		_, b, err := c.Read(ctx)
@@ -174,7 +175,7 @@ func TestCancelDrainsCapturedAudioAndNeverReturnsPartial(t *testing.T) {
 	session.Input().Close()
 	select {
 	case <-session.Done():
-	case <-time.After(2 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("cancel left streaming workers running")
 	}
 	result := session.Wait()

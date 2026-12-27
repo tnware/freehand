@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/coder/websocket"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/pcm"
 )
 
@@ -31,7 +31,7 @@ func TestOverflowCannotFinalizePrefix(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, server.URL, nil)
 	if err != nil {

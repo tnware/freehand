@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/modelprofile"
 	"go.tnw.sh/freehand/pcm"
 )
@@ -35,7 +36,7 @@ func testVLLMProtocol(t *testing.T, profile modelprofile.ID) {
 					return
 				}
 				defer c.CloseNow()
-				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(r.Context(), testwait.Limit)
 				defer cancel()
 				send := func(value string) { _ = c.Write(ctx, websocket.MessageText, []byte(value)) }
 				send(`{"type":"session.created","id":"fixture"}`)
@@ -127,7 +128,7 @@ func testVLLMProtocol(t *testing.T, profile modelprofile.ID) {
 			if scenario == "early-final" {
 				select {
 				case <-s.Failed():
-				case <-time.After(2 * time.Second):
+				case <-time.After(testwait.Limit):
 					t.Fatal("early final not rejected")
 				}
 			} else {
@@ -137,7 +138,7 @@ func testVLLMProtocol(t *testing.T, profile modelprofile.ID) {
 				if scenario == "cancel" {
 					select {
 					case <-preview:
-					case <-time.After(2 * time.Second):
+					case <-time.After(testwait.Limit):
 						t.Fatal("no preview")
 					}
 					cancel()
@@ -146,7 +147,7 @@ func testVLLMProtocol(t *testing.T, profile modelprofile.ID) {
 			s.Input().Close()
 			select {
 			case <-s.Done():
-			case <-time.After(3 * time.Second):
+			case <-time.After(testwait.Limit):
 				t.Fatal("workers did not stop")
 			}
 			result := s.Wait()

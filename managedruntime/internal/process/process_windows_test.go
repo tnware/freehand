@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tnw.sh/freehand/internal/testwait"
 	"golang.org/x/sys/windows"
 )
 
@@ -44,7 +45,7 @@ func TestWindowsOwnedTreeCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(testwait.Limit)
 	pid := 0
 	for time.Now().Before(deadline) {
 		b := c.stdout.bytes()
@@ -66,10 +67,10 @@ func TestWindowsOwnedTreeCancellation(t *testing.T) {
 	cancel()
 	select {
 	case <-c.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("root survived cancellation")
 	}
-	if r, err := windows.WaitForSingleObject(h, 3000); err != nil || r != windows.WAIT_OBJECT_0 {
+	if r, err := windows.WaitForSingleObject(h, uint32(testwait.Limit/time.Millisecond)); err != nil || r != windows.WAIT_OBJECT_0 {
 		t.Fatalf("descendant survived job: %d %v", r, err)
 	}
 	if len(c.stderr.bytes()) > outputLimit {
