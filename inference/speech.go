@@ -18,13 +18,20 @@ const maxSpeechResponse = 32 << 20
 // SpeechRequest selects a voice and optional model-specific controls.
 // A successful request returns a complete mono or stereo PCM16 WAV.
 type SpeechRequest struct {
-	Endpoint             Endpoint
-	Options              modelprofile.SpeechOptions
-	ModelProfile         modelprofile.ID
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// Options holds the language and speaking style where supported.
+	Options modelprofile.SpeechOptions
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	Model                string
-	Voice                string
-	Input                string
+	// Model is the name the server knows the model by.
+	Model string
+	// Voice is a voice ID such as one from [Client.ListVoices].
+	Voice string
+	// Input is the text to speak.
+	Input string
 	// Speed defaults to 1. A fixed-speed model accepts only 0 or 1.
 	Speed float64
 }
@@ -41,6 +48,12 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	contract, speed, err := modelprofile.PrepareSpeech(input.ModelProfile, input.CompatibilityProfile, input.Voice, input.Speed, input.Options)
 	if err != nil {
 		return nil, &Error{Kind: "invalid_settings", Message: err.Error()}
+	}
+	if err := requireModel(contract, input.Model, "speech"); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(input.Input) == "" {
+		return nil, &Error{Kind: "invalid_settings", Message: "speech input is empty"}
 	}
 	request := struct {
 		Language       string  `json:"language,omitempty"`

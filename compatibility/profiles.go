@@ -89,25 +89,37 @@ type Capabilities struct {
 
 // Profile describes one server adapter for a particular role.
 type Profile struct {
-	ID           ID           `json:"id"`
-	Label        string       `json:"label"`
-	Available    bool         `json:"available"`
-	Description  string       `json:"description"`
+	// ID is the value to save and send back.
+	ID ID `json:"id"`
+	// Label is the display name.
+	Label string `json:"label"`
+	// Available is false for a profile that cannot be used yet.
+	Available bool `json:"available"`
+	// Description is a short explanation for display.
+	Description string `json:"description"`
+	// Capabilities says which request options are allowed.
 	Capabilities Capabilities `json:"capabilities"`
 }
 
 // Catalog groups server profiles by operation, including unavailable adapters.
 type Catalog struct {
-	Diarization    []Profile `json:"diarization"`
-	Realtime       []Profile `json:"realtime"`
-	Transcription  []Profile `json:"transcription"`
+	// Diarization lists profiles that measure speaker activity.
+	Diarization []Profile `json:"diarization"`
+	// Realtime lists profiles for live audio.
+	Realtime []Profile `json:"realtime"`
+	// Transcription lists profiles for completed recordings.
+	Transcription []Profile `json:"transcription"`
+	// PostProcessing lists profiles for transcript cleanup.
 	PostProcessing []Profile `json:"postProcessing"`
-	Speech         []Profile `json:"speech"`
+	// Speech lists profiles for speech synthesis.
+	Speech []Profile `json:"speech"`
 }
 
 // Contract combines public profile metadata with its relative request route.
 type Contract struct {
+	// Profile is the server profile, narrowed to one role.
 	Profile
+	// Path is the request route, relative to the base URL.
 	Path string
 }
 

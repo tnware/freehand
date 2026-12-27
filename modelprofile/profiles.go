@@ -19,16 +19,27 @@ const (
 // Profile describes a model/backend combination without request contents. Its
 // capabilities are the intersection, never an assertion about an inventory ID.
 type Profile struct {
-	Voices                []string                   `json:"voices,omitempty"`
-	ID                    ID                         `json:"id"`
-	Name                  string                     `json:"name"`
-	Description           string                     `json:"description"`
-	Language              string                     `json:"language,omitempty"`
-	AssumeUnknownLanguage string                     `json:"assumeUnknownLanguage,omitempty"`
-	ReasoningOffRequired  bool                       `json:"reasoningOffRequired"`
-	Capabilities          compatibility.Capabilities `json:"capabilities"`
-	Languages             []speechlanguage.Option    `json:"languages,omitempty"`
-	RealtimeLanguageHint  bool                       `json:"realtimeLanguageHint,omitempty"`
+	// Voices lists the model's built-in voices, if it has a fixed set.
+	Voices []string `json:"voices,omitempty"`
+	// ID is the value to save and send back.
+	ID ID `json:"id"`
+	// Name is the display name.
+	Name string `json:"name"`
+	// Description is a short explanation for display.
+	Description string `json:"description"`
+	// Language is the only language the model accepts, or empty.
+	Language string `json:"language,omitempty"`
+	// AssumeUnknownLanguage is the language to assume when none is known, or
+	// empty.
+	AssumeUnknownLanguage string `json:"assumeUnknownLanguage,omitempty"`
+	// ReasoningOffRequired means requests must disable reasoning.
+	ReasoningOffRequired bool `json:"reasoningOffRequired"`
+	// Capabilities says which request options are allowed.
+	Capabilities compatibility.Capabilities `json:"capabilities"`
+	// Languages lists the languages a caller can choose from.
+	Languages []speechlanguage.Option `json:"languages,omitempty"`
+	// RealtimeLanguageHint means a live session can name its language.
+	RealtimeLanguageHint bool `json:"realtimeLanguageHint,omitempty"`
 	// MaxRealtimeSeconds is the longest live recording the model can follow, or
 	// zero for no known limit. Stop capture in time: a server that runs out of
 	// context ends the session, and its text is then incomplete.
@@ -41,7 +52,9 @@ type Profile struct {
 // Contract retains the backend path/response encoding, but narrows request
 // capabilities through a model behavior profile.
 type Contract struct {
+	// Profile is the model's behavior on this server.
 	Profile
+	// Backend is the server contract, limited to what the model supports.
 	Backend compatibility.Contract
 }
 

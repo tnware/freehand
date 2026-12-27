@@ -426,6 +426,9 @@ func TestMetadataReportsStructuredFailures(t *testing.T) {
 }
 
 func TestMetadataClassifiesNetworkFailures(t *testing.T) {
+	if got := metadataNetworkErrorKind(context.Canceled); got != "cancelled" {
+		t.Fatalf("cancelled kind = %q", got)
+	}
 	if got := metadataNetworkErrorKind(context.DeadlineExceeded); got != "timeout" {
 		t.Fatalf("deadline kind = %q", got)
 	}

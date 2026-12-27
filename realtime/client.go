@@ -2,7 +2,6 @@ package realtime
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -43,6 +42,9 @@ func NewWithHTTPClient(client *http.Client) *Client {
 // must return promptly. It must never wait for the session to finish.
 // Canceling parent stops network work. The caller must still stop capture
 // and close [Session.Input] before waiting for the result.
+//
+// A failure is an [Error]. Check its Status for a refused connection, such as
+// 401 for a rejected key.
 func (c *Client) Open(parent context.Context, cfg Options, key string, publish func(Update)) (*Session, error) {
 	if err := cfg.Validate(key); err != nil {
 		return nil, err
@@ -54,11 +56,11 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 	}
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil || u.Host == "" {
-		return nil, errors.New("invalid realtime endpoint")
+		return nil, &Error{Kind: "invalid_settings", Message: "invalid realtime endpoint"}
 	}
 	contract, err := compatibility.Resolve(cfg.CompatibilityProfile, compatibility.Realtime)
 	if err != nil {
-		return nil, err
+		return nil, &Error{Kind: "invalid_settings", Message: err.Error()}
 	}
 	u.Path = path.Join(u.Path, contract.Path)
 	if u.Scheme == "https" {
@@ -77,27 +79,39 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 		// A server with several models picks one from the query.
 		u.RawQuery = url.Values{"model": {cfg.Model}}.Encode()
 	}
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancelCause(parent)
 	setup, stopSetup := context.WithTimeout(ctx, 10*time.Second)
 	defer stopSetup()
 	conn, response, err := websocket.Dial(setup, u.String(), &websocket.DialOptions{HTTPClient: c.http, HTTPHeader: headers})
 	headers.Del("Authorization")
 	if err != nil {
-		cancel()
-		if response != nil && response.Body != nil {
-			_ = response.Body.Close()
+		failure := connectionFailure(setup, err, "could not connect to the realtime server")
+		cancel(nil)
+		if response != nil {
+			if response.Body != nil {
+				_ = response.Body.Close()
+			}
+			// The server answered. Report why without exposing its response.
+			if response.StatusCode == http.StatusSwitchingProtocols {
+				failure = &Error{Kind: "unexpected_response", Message: "the server did not accept a WebSocket connection"}
+			} else {
+				failure = &Error{Kind: "http", Status: response.StatusCode, Message: "the realtime server refused the connection"}
+			}
 		}
-		return nil, errors.New("could not connect to the realtime server")
+		return nil, failure
 	}
 	conn.SetReadLimit(MaxTranscriptBytes + 4096)
 	fail := func(err error) (*Session, error) {
-		cancel()
+		cancel(nil)
 		_ = conn.CloseNow()
 		return nil, err
 	}
 	created, err := readEvent(setup, conn)
-	if err != nil || created.Type != "session.created" {
-		return fail(errors.New("realtime server configuration was not accepted"))
+	if err != nil {
+		return fail(err)
+	}
+	if created.Type != "session.created" {
+		return fail(&Error{Kind: "unexpected_response", Message: "realtime server configuration was not accepted"})
 	}
 	s := &Session{conn: conn, ctx: ctx, cancel: cancel, pipe: pcm.NewFramePipe(), failed: make(chan struct{}), done: make(chan struct{})}
 	if cfg.CompatibilityProfile == compatibility.VLLM {

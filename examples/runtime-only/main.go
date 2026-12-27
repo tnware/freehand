@@ -61,7 +61,7 @@ func run() (result error) {
 		return errors.New("runtime manager initialization failed")
 	}
 	if len(instances) == 0 {
-		for _, provider := range manager.GetProviders() {
+		for _, provider := range manager.Providers() {
 			fmt.Printf("%s: supported=%t, catalog entries=%d\n", provider.Name, provider.Supported, len(provider.Models))
 		}
 		return nil
@@ -102,7 +102,7 @@ func run() (result error) {
 		case <-ctx.Done():
 			return nil
 		case <-updates:
-			status := manager.GetInstances()[0].Status
+			status := manager.Instances()[0].Status
 			if status.State != "running" {
 				return errors.New("runtime operation did not complete successfully")
 			}

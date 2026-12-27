@@ -145,7 +145,7 @@ func startOwnedProcess(cmd *exec.Cmd) (func(), int, error) {
 	if err != nil || pid == 0 || pid > 1<<31-1 {
 		lifeWrite.Close()
 		_ = cmd.Wait()
-		return nil, 0, errors.New("Could not supervise the managed runtime process.")
+		return nil, 0, errors.New("could not supervise the managed runtime process")
 	}
 	return func() { _ = lifeWrite.Close() }, int(pid), nil
 }

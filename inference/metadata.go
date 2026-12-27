@@ -26,20 +26,30 @@ const (
 // inventory is limited to [MaxDiscoveredModels] distinct IDs.
 //
 // ErrorKind is empty on success. Otherwise it is "invalid_settings",
-// "invalid_url", "timeout", "dns", "tls", "network", "http", "response", or
-// "response_too_large". Plain HTTP without [Endpoint.AllowInsecureHTTP]
-// reports "invalid_settings".
+// "invalid_url", "timeout", "cancelled", "dns", "tls", "network", "http",
+// "response", or "response_too_large". Plain HTTP without
+// [Endpoint.AllowInsecureHTTP] reports "invalid_settings".
 type MetadataResult struct {
-	Models              []ModelMetadata
-	ServerVersion       string
-	Reachable           bool
-	Probe               string
-	RequestedURL        string
-	HTTPStatus          int
+	// Models is the listed models with any details the server gave.
+	Models []ModelMetadata
+	// ServerVersion is the version a NeMo server reported, if any.
+	ServerVersion string
+	// Reachable is true once the server sent an HTTP response.
+	Reachable bool
+	// Probe is "models" or "health".
+	Probe string
+	// RequestedURL is the address that was checked.
+	RequestedURL string
+	// HTTPStatus is the response status, or zero without a response.
+	HTTPStatus int
+	// LatencyMilliseconds is how long the check took.
 	LatencyMilliseconds int64
-	ErrorKind           string
-	ModelPresence       string
-	ModelIDs            []string
+	// ErrorKind is the failure category, or empty on success.
+	ErrorKind string
+	// ModelPresence says whether the requested model was listed.
+	ModelPresence string
+	// ModelIDs is the listed model names.
+	ModelIDs []string
 }
 
 // MetadataTarget returns the probe kind and URL without contacting the server.
@@ -150,6 +160,9 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 }
 
 func metadataNetworkErrorKind(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	}

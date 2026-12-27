@@ -62,6 +62,42 @@ func TestRequestAdmissionPrecedesTransportAndAudioRead(t *testing.T) {
 	}
 }
 
+func TestMissingInputPrecedesTransport(t *testing.T) {
+	client := inference.NewWithHTTPClient(&http.Client{Transport: securityTransport(func(*http.Request) (*http.Response, error) {
+		t.Error("incomplete request reached transport")
+		return nil, io.EOF
+	})})
+	endpoint := inference.Endpoint{BaseURL: securityBase}
+	cases := []struct {
+		name, kind string
+		send       func() error
+	}{
+		{"empty recording", "invalid_file", func() error {
+			_, err := client.Transcribe(t.Context(), inference.TranscriptionRequest{Endpoint: endpoint, Model: "fixture"})
+			return err
+		}},
+		{"chat without model", "invalid_settings", func() error {
+			_, err := client.ChatCompletion(t.Context(), inference.ChatRequest{Endpoint: endpoint, Model: " ", UserPrompt: "text"})
+			return err
+		}},
+		{"speech without model", "invalid_settings", func() error {
+			_, err := client.SynthesizeSpeech(t.Context(), inference.SpeechRequest{Endpoint: endpoint, Voice: "voice", Input: "text"})
+			return err
+		}},
+		{"speech without text", "invalid_settings", func() error {
+			_, err := client.SynthesizeSpeech(t.Context(), inference.SpeechRequest{Endpoint: endpoint, Model: "fixture", Voice: "voice", Input: " \n"})
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if failure, ok := errors.AsType[*inference.Error](tc.send()); !ok || failure.Kind != tc.kind {
+				t.Errorf("error = %v, want kind %q", failure, tc.kind)
+			}
+		})
+	}
+}
+
 type admissionReader struct{ t *testing.T }
 
 func (r admissionReader) Read([]byte) (int, error) {

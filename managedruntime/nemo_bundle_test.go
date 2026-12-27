@@ -224,7 +224,7 @@ func TestManagerCombinedRoleLeasesAndSelectionFence(t *testing.T) {
 	if _, err := m.ResolveFor(changed, compatibility.Speech); err == nil {
 		t.Fatal("disabled speech remained available")
 	}
-	if st := m.GetInstances()[0]; st.Status.State != "stopped" || st.ActiveSpeechModel != "" {
+	if st := m.Instances()[0]; st.Status.State != "stopped" || st.ActiveSpeechModel != "" {
 		t.Fatalf("selection did not stop and clear combined process: %+v", st)
 	}
 }

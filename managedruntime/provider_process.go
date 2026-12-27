@@ -6,7 +6,7 @@ import (
 	"sync"
 )
 
-var errProviderRunning = errors.New("This runtime provider is already starting or running. Stop it before starting another installation.")
+var errProviderRunning = errors.New("this runtime provider is already starting or running; stop it before starting another installation")
 
 // Shared by all current and retired workers of a provider. Keep the child
 // identity until actual exit, even after cancellation clears its endpoint.
@@ -45,7 +45,7 @@ func (p *providerProcess) start(ctx context.Context, a runtimeAdapter, cfg worke
 	}); ok && len(models) == 2 {
 		proc, endpoint, err = combined.StartModels(ctx, models[0], models[1])
 	} else {
-		return nil, runtimeEndpoint{}, errors.New("This runtime cannot load these models together.")
+		return nil, runtimeEndpoint{}, errors.New("this runtime cannot load these models together")
 	}
 	p.process = proc
 	return proc, endpoint, err

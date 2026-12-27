@@ -5,10 +5,15 @@ import "errors"
 // NeMoOptions uses punctuation-on, verbatim behavior by default.
 // Asset-dependent features are requests, not assertions of server availability.
 type NeMoOptions struct {
-	DisablePunctuation      bool `json:"disablePunctuation"`
-	Normalize               bool `json:"normalize"`
-	ProfanityFilter         bool `json:"profanityFilter"`
-	EndpointingMilliseconds int  `json:"endpointingMilliseconds"`
+	// DisablePunctuation asks for text without punctuation.
+	DisablePunctuation bool `json:"disablePunctuation"`
+	// Normalize asks for numbers and similar text in written form.
+	Normalize bool `json:"normalize"`
+	// ProfanityFilter asks the server to filter profanity.
+	ProfanityFilter bool `json:"profanityFilter"`
+	// EndpointingMilliseconds is the pause that ends a phrase in live audio, or
+	// zero for the server default.
+	EndpointingMilliseconds int `json:"endpointingMilliseconds"`
 }
 
 // Validate accepts the server's default endpointing delay (zero) or a live

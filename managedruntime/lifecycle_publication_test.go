@@ -228,7 +228,7 @@ func TestManagerPublishesDelayedStartAndStopLifecycle(t *testing.T) {
 			awaitLifecyclePublication(t, events, func(row InstanceStatus) bool {
 				return row.Status.State == "starting" && row.Status.StartupProgress != nil && row.Status.StartupProgress.Phase == "waiting_ready"
 			})
-			pending := m.GetInstances()[0]
+			pending := m.Instances()[0]
 			if pending.Status.State != "starting" || pending.Status.Operation.Outcome != "running" || pending.ActiveModel != "" {
 				t.Fatalf("launch admission reported completion: %+v", pending)
 			}
@@ -250,7 +250,7 @@ func TestManagerPublishesDelayedStartAndStopLifecycle(t *testing.T) {
 			case <-time.After(testwait.Limit):
 				t.Fatal("process stop was not requested")
 			}
-			pending = m.GetInstances()[0]
+			pending = m.Instances()[0]
 			if pending.Status.State != "stopping" || pending.Status.Operation.Outcome != "running" || pending.ActiveModel != "" {
 				t.Fatalf("stop admission reported completion before exit: %+v", pending)
 			}

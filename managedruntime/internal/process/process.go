@@ -13,7 +13,7 @@ const OutputLimit = 256 << 10
 
 const outputLimit = OutputLimit
 
-var ErrSupervisorRequired = errors.New("Call managedruntime.RunSupervisor at process entry before starting managed runtimes.")
+var ErrSupervisorRequired = errors.New("call managedruntime.RunSupervisor at process entry before starting managed runtimes")
 
 type boundedOutput struct {
 	mu       sync.Mutex
@@ -96,7 +96,7 @@ func (p *Process) Wait(ctx context.Context) error {
 		case <-p.done:
 			return ctx.Err()
 		case <-time.After(4 * time.Second):
-			return errors.New("Managed speech process did not stop within its deadline.")
+			return errors.New("managed speech process did not stop within its deadline")
 		}
 	}
 }

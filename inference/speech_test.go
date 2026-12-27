@@ -53,7 +53,7 @@ func TestSynthesizeSpeechDoesNotReflectProviderErrorBody(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := New().SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}})
+	_, err := New().SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}, Model: "tts-model", Input: "hello"})
 	if err == nil || err.Error() != "http (400): speech generation request failed" {
 		t.Fatalf("error = %v", err)
 	}

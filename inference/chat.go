@@ -25,6 +25,9 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	if err != nil {
 		return ChatCompletionResult{}, &Error{Kind: "invalid_settings", Message: err.Error()}
 	}
+	if err := requireModel(contract, model, "chat"); err != nil {
+		return ChatCompletionResult{}, err
+	}
 	type message struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`

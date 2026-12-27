@@ -42,8 +42,10 @@ const (
 // Span is a half-open interval in seconds from the start of the recording.
 // A nil *Span means no time was reported. Zero is a valid start.
 type Span struct {
+	// Start is the first moment, in seconds.
 	Start float64 `json:"start"`
-	End   float64 `json:"end"`
+	// End is the moment just after the last, in seconds.
+	End float64 `json:"end"`
 }
 
 func (s Span) valid() bool {
@@ -53,60 +55,83 @@ func (s Span) valid() bool {
 // Unit represents one word or one segment. SpeakerID is scoped to the
 // recording. The empty ID means unattributed.
 type Unit struct {
-	Text      string `json:"text"`
+	// Text is the word or segment.
+	Text string `json:"text"`
+	// SpeakerID is the speaker, or empty when unknown.
 	SpeakerID string `json:"speakerId"`
-	Timing    *Span  `json:"timing"`
+	// Timing is the time it covers, or nil when unknown.
+	Timing *Span `json:"timing"`
 }
 
 // Transcript retains the authoritative text separately from recognition
 // units. RecordingID is a caller-supplied correlation key for [Align].
 type Transcript struct {
+	// RecordingID must match the activity's ID in [Align].
 	RecordingID string
-	Text        string
-	Words       []Unit
-	Segments    []Unit
+	// Text is the complete transcript.
+	Text string
+	// Words is the recognized words in reading order.
+	Words []Unit
+	// Segments is the recognized segments in reading order.
+	Segments []Unit
 }
 
 // Interval describes measured voice activity. Multiple speakers may overlap.
 type Interval struct {
+	// SpeakerID names the speaker within this recording.
 	SpeakerID string `json:"speakerId"`
+	// Span is the time the speaker was heard.
 	Span
 }
 
 // Activity is an independent segmentation of a recording. No intervals
 // denotes silence. The caller supplies the recording key, never a voice ID.
 type Activity struct {
+	// RecordingID must match the transcript's ID in [Align].
 	RecordingID string
-	Intervals   []Interval
+	// Intervals is the times when each speaker was heard.
+	Intervals []Interval
 }
 
 // Speaker has a stable result-local ID and an optional editable name.
 type Speaker struct {
-	ID   string `json:"id"`
+	// ID identifies the speaker within this recording.
+	ID string `json:"id"`
+	// Name is a name set by [Result.Rename], or empty for the default label.
 	Name string `json:"name"`
 }
 
 // Turn has a stable index even when adjacent turns are reassigned to the
 // same speaker. Its optional timing describes transcript coverage only.
 type Turn struct {
-	Text              string `json:"text"`
-	SpeakerID         string `json:"speakerId"`
+	// Text is the words of the turn.
+	Text string `json:"text"`
+	// SpeakerID is the current speaker, or empty when unknown.
+	SpeakerID string `json:"speakerId"`
+	// OriginalSpeakerID is the speaker before any correction.
 	OriginalSpeakerID string `json:"originalSpeakerId"`
-	Timing            *Span  `json:"timing"`
+	// Timing is the time the turn covers, or nil when unknown.
+	Timing *Span `json:"timing"`
 }
 
 // Result keeps source units and measured activity independent of corrections.
 // Use [Group] or [Align] to construct it and [Result.Clone] before editing.
 type Result struct {
+	// RecordingID is the ID supplied with the transcript.
 	RecordingID string `json:"recordingId"`
-	Text        string `json:"text"`
-	Words       []Unit `json:"words"`
-	Segments    []Unit `json:"segments"`
+	// Text is the original transcript text.
+	Text string `json:"text"`
+	// Words is the recognizer's words, unaffected by corrections.
+	Words []Unit `json:"words"`
+	// Segments is the recognizer's segments, unaffected by corrections.
+	Segments []Unit `json:"segments"`
 	// Activity is nil (omitted in JSON) without measurements. A non-nil
 	// empty slice (an empty JSON array) represents measured silence.
 	Activity []Interval `json:"activity,omitzero"`
-	Speakers []Speaker  `json:"speakers"`
-	Turns    []Turn     `json:"turns"`
+	// Speakers is the speakers in this recording and their names.
+	Speakers []Speaker `json:"speakers"`
+	// Turns is the transcript split by speaker, in reading order.
+	Turns []Turn `json:"turns"`
 }
 
 func copySpan(s *Span) *Span {

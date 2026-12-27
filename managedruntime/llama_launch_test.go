@@ -188,7 +188,7 @@ func TestLlamaServesSpeechAndCleanupTogether(t *testing.T) {
 	if err := m.SetInstance(alone); err != nil {
 		t.Fatal(err)
 	}
-	if st := m.GetInstances()[0]; st.Status.State != "stopped" || st.ActiveCleanupModel != "" {
+	if st := m.Instances()[0]; st.Status.State != "stopped" || st.ActiveCleanupModel != "" {
 		t.Fatalf("selection change kept the old server: %+v", st)
 	}
 	if _, err := m.ResolveFor(alone, compatibility.PostProcessing); err == nil {

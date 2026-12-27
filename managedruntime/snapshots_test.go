@@ -24,7 +24,7 @@ func detachedModelFixture() Model {
 }
 
 func TestPublishedModelsAreDetachedSnapshots(t *testing.T) {
-	for _, path := range []string{"GetInstances", "Changed"} {
+	for _, path := range []string{"Instances", "Changed"} {
 		t.Run(path, func(t *testing.T) {
 			instance := Instance{ID: "snapshot", Name: "Snapshot", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 			var changed InstanceStatus
@@ -39,7 +39,7 @@ func TestPublishedModelsAreDetachedSnapshots(t *testing.T) {
 					worker.notify()
 					return changed.Status.Models[0]
 				}
-				return manager.GetInstances()[0].Status.Models[0]
+				return manager.Instances()[0].Status.Models[0]
 			}
 			snapshot := read()
 			snapshot.Source.Repository = "changed"

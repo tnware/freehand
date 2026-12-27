@@ -21,13 +21,21 @@ import (
 // as with [FileTranscriptionRequest]. RecordingID stays local. To use
 // [diarization.Align], supply the same nonempty ID as the timed transcript.
 type DiarizationRequest struct {
-	Endpoint             Endpoint
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	ModelProfile         modelprofile.ID
-	RecordingID          string
-	Filename             string
-	Size                 int64
-	Reader               io.Reader `json:"-"`
+	// ModelProfile names the diarizer the server has loaded.
+	ModelProfile modelprofile.ID
+	// RecordingID is copied to the result and never sent.
+	RecordingID string
+	// Filename is sent to the server. Pass a base name to keep local paths
+	// private.
+	Filename string
+	// Size is the exact number of bytes in Reader.
+	Size int64
+	// Reader supplies the audio file.
+	Reader io.Reader `json:"-"`
 }
 
 // DiarizeFile measures speaker activity without transcription. Select

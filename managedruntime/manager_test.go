@@ -73,7 +73,7 @@ func TestIndependentAdmissionDuringIdleCheck(t *testing.T) {
 	if _, err := m.WaitOperation(t.Context(), b.ID, 0); err != nil {
 		t.Fatal(err)
 	}
-	r, err := ReserveInstances(m, []Instance{a, b})
+	r, err := m.ReserveInstances([]Instance{a, b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,14 +87,14 @@ func waitInstance(t *testing.T, m *Manager, id, state string) InstanceStatus {
 	t.Helper()
 	deadline := time.After(testwait.Limit)
 	for {
-		for _, s := range m.GetInstances() {
+		for _, s := range m.Instances() {
 			if s.Instance.ID == id && s.Status.State == state && s.Status.Phase == "" {
 				return s
 			}
 		}
 		select {
 		case <-deadline:
-			t.Fatalf("instance %s never became %s: %+v", id, state, m.GetInstances())
+			t.Fatalf("instance %s never became %s: %+v", id, state, m.Instances())
 		case <-time.After(time.Millisecond):
 		}
 	}

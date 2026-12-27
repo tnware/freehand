@@ -22,11 +22,11 @@ type inventoryTransaction struct {
 // ReserveInstances validates next and blocks conflicting changes while the
 // host saves settings. Defer [InventoryReservation.Finish] with false, then call
 // Finish(true) after a successful commit. The manager publishes the inventory
-// when all participants finish. Do not also call [ApplyInstances].
+// when all participants finish. Do not also call [Manager.ApplyInstances].
 //
 // A SaveInstances callback may join its manager's reservation once by passing
 // the same inventory. Competing changes return [ErrBusy] while it is reserved.
-func ReserveInstances(m *Manager, next []Instance) (*InventoryReservation, error) {
+func (m *Manager) ReserveInstances(next []Instance) (*InventoryReservation, error) {
 	if m == nil {
 		return nil, ErrNotReady
 	}
@@ -47,7 +47,7 @@ func ReserveInstances(m *Manager, next []Instance) (*InventoryReservation, error
 	if err == nil && m.checkIdle != nil {
 		if err = m.checkIdle(); err != nil {
 			r.Finish(false)
-			return nil, &hostError{"Could not change managed runtimes. Finish active work and try again.", err}
+			return nil, &hostError{"could not change managed runtimes; finish active work and try again", err}
 		}
 	}
 	return r, err

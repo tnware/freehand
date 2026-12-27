@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/coder/websocket"
@@ -15,8 +14,10 @@ import (
 // model selection; asynchronous admission errors fail the session.
 func configureVLLM(ctx context.Context, conn *websocket.Conn, model string) error {
 	message, _ := json.Marshal(map[string]any{"type": "session.update", "model": model})
-	if conn.Write(ctx, websocket.MessageText, message) != nil || conn.Write(ctx, websocket.MessageText, []byte(`{"type":"input_audio_buffer.commit","final":false}`)) != nil {
-		return errors.New("realtime server configuration was not accepted")
+	for _, message := range [][]byte{message, []byte(`{"type":"input_audio_buffer.commit","final":false}`)} {
+		if err := conn.Write(ctx, websocket.MessageText, message); err != nil {
+			return connectionFailure(ctx, err, "realtime server configuration could not be sent")
+		}
 	}
 	return nil
 }
@@ -44,7 +45,7 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 		switch event.Type {
 		case "transcription.delta":
 			if len(raw)+len(event.Delta) > MaxTranscriptBytes {
-				return Result{Err: errors.New("live transcript exceeded its size limit")}
+				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
 			}
 			raw += event.Delta
 			text, _ := s.transcriptText(raw, false)
@@ -56,10 +57,10 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 			}
 		case "transcription.done":
 			if !s.committed.Load() || event.Text == nil {
-				return Result{Err: errors.New("realtime server finished before recording stopped")}
+				return Result{Err: &Error{Kind: "incomplete_response", Message: "realtime server finished before recording stopped"}}
 			}
 			if len(*event.Text) > MaxTranscriptBytes {
-				return Result{Err: errors.New("live transcript exceeded its size limit")}
+				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
 			}
 			text, language := s.transcriptText(*event.Text, true)
 			if err := guard.check(*event.Text, text, language); err != nil {
@@ -70,7 +71,7 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 			}
 			return Result{Text: text, Language: language}
 		case "error":
-			return Result{Err: errors.New("realtime server could not finish this recording")}
+			return Result{Err: &Error{Kind: "response", Message: "realtime server could not finish this recording"}}
 		}
 	}
 }

@@ -12,7 +12,9 @@ import (
 // SpeechOptions selects a synthesis language and style where supported.
 // Leave both fields empty to use the selected profile's defaults.
 type SpeechOptions struct {
-	Language     string `json:"language"`
+	// Language is the language to speak, or empty for the default.
+	Language string `json:"language"`
+	// Instructions describes the speaking style.
 	Instructions string `json:"instructions"`
 }
 

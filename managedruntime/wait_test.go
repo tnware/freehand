@@ -43,7 +43,7 @@ func TestWaitForInspectionThenStart(t *testing.T) {
 	if err := m.Start(request); !errors.Is(err, ErrBusy) {
 		t.Fatalf("expected inspection in progress, got %v", err)
 	}
-	id := m.GetInstances()[0].Status.Operation.ID
+	id := m.Instances()[0].Status.Operation.ID
 	stopped, stop := context.WithCancel(ctx)
 	stop()
 	if _, err := m.WaitOperation(stopped, i.ID, id); !errors.Is(err, context.Canceled) {

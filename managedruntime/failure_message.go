@@ -9,10 +9,13 @@ import (
 // failureMessage is the display text for a failed operation. It never includes
 // the cause, which can carry private paths or peer content.
 func failureMessage(phase string, err error) string {
-	for _, known := range []error{errProviderRunning, errCUDAUnavailable, ErrUnsafePath} {
-		if errors.Is(err, known) {
-			return known.Error()
-		}
+	switch {
+	case errors.Is(err, errProviderRunning):
+		return "This runtime provider is already starting or running. Stop it before starting another installation."
+	case errors.Is(err, errCUDAUnavailable):
+		return "NVIDIA CUDA requires a compatible GPU and driver. Update the NVIDIA driver or choose CPU."
+	case errors.Is(err, ErrUnsafePath):
+		return "Managed speech storage is unsafe. Choose an ordinary local directory without links."
 	}
 	if diskFull(err) {
 		return "There is not enough free disk space. Free up some space and try again."

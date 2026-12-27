@@ -55,10 +55,10 @@ func (a *nemoAdapter) clearDownloadDiagnostics() error {
 			continue
 		}
 		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("Could not clean temporary model download diagnostics.")
+			return errors.New("could not clean temporary model download diagnostics")
 		}
 		if err := os.Remove(path); err != nil {
-			return errors.New("Could not clean temporary model download diagnostics.")
+			return errors.New("could not clean temporary model download diagnostics")
 		}
 	}
 	return nil

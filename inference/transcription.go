@@ -30,6 +30,9 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 	if err != nil {
 		return TranscriptionResult{}, err
 	}
+	if len(wav) == 0 {
+		return TranscriptionResult{}, &Error{Kind: "invalid_file", Message: "recording is empty"}
+	}
 	if len(wav) > 8<<20 {
 		return TranscriptionResult{}, &Error{Kind: "request_too_large", Message: "recording exceeds 8 MiB"}
 	}

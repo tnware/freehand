@@ -3,7 +3,6 @@ package realtime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"github.com/coder/websocket"
 )
@@ -24,7 +23,7 @@ type wireEvent struct {
 func readEvent(ctx context.Context, conn *websocket.Conn) (wireEvent, error) {
 	kind, message, err := conn.Read(ctx)
 	if err != nil {
-		return wireEvent{}, errors.New("realtime connection ended before completion")
+		return wireEvent{}, connectionFailure(ctx, err, "realtime connection ended before completion")
 	}
 	return decodeEvent(kind, message)
 }
@@ -32,7 +31,7 @@ func readEvent(ctx context.Context, conn *websocket.Conn) (wireEvent, error) {
 func decodeEvent(kind websocket.MessageType, message []byte) (wireEvent, error) {
 	var event wireEvent
 	if kind != websocket.MessageText || json.Unmarshal(message, &event) != nil {
-		return event, errors.New("invalid realtime response")
+		return event, &Error{Kind: "malformed_response", Message: "invalid realtime response"}
 	}
 	return event, nil
 }

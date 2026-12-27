@@ -33,18 +33,27 @@ const LegacyInstanceID = "nemo-default"
 
 // Instance is the host's saved runtime selection. Keep ID and Provider stable
 // to preserve the installation. Model is the primary catalog ID. NeMo can also
-// load a SpeechModel for synthesis and a DiarizationModel for speaker labels. llama.cpp can load a CleanupModel next to a
-// transcription model, or use a cleanup model as its only Model. AutoStart applies when the manager first
+// load a SpeechModel for synthesis and a DiarizationModel for speaker labels.
+// llama.cpp can load a CleanupModel next to a transcription model, or use a
+// cleanup model as its only Model. AutoStart applies when the manager first
 // inspects the instance and requires all selected models to be installed.
 type Instance struct {
-	ID               string     `json:"id"`
-	Name             string     `json:"name"`
-	Provider         ProviderID `json:"provider"`
-	Model            string     `json:"model"`
-	DiarizationModel string     `json:"diarizationModel,omitempty"`
-	SpeechModel      string     `json:"speechModel,omitempty"`
-	CleanupModel     string     `json:"cleanupModel,omitempty"`
-	AutoStart        bool       `json:"autoStart"`
+	// ID is a permanent identifier chosen by the host.
+	ID string `json:"id"`
+	// Name is the display name.
+	Name string `json:"name"`
+	// Provider is the engine that runs the models.
+	Provider ProviderID `json:"provider"`
+	// Model is the catalog ID of the main model.
+	Model string `json:"model"`
+	// DiarizationModel is the catalog ID of an optional speaker model.
+	DiarizationModel string `json:"diarizationModel,omitempty"`
+	// SpeechModel is the catalog ID of an optional synthesis model.
+	SpeechModel string `json:"speechModel,omitempty"`
+	// CleanupModel is the catalog ID of an optional cleanup model.
+	CleanupModel string `json:"cleanupModel,omitempty"`
+	// AutoStart starts the instance during [Manager.Initialize].
+	AutoStart bool `json:"autoStart"`
 }
 
 // ModelForRole returns the selected model for one role. It is empty when NeMo
@@ -64,10 +73,14 @@ func (i Instance) ModelForRole(role compatibility.Role) string {
 // Contract pairs the server protocol with the selected model's behavior for
 // one role. Pass both profiles to the corresponding inference client.
 type Contract struct {
-	Role                 compatibility.Role   `json:"role"`
-	CompatibilityProfile compatibility.ID     `json:"compatibilityProfile"`
-	ModelProfile         modelprofile.ID      `json:"modelProfile"`
-	Behavior             modelprofile.Profile `json:"behavior"`
+	// Role is the task this contract covers.
+	Role compatibility.Role `json:"role"`
+	// CompatibilityProfile selects the server's protocol.
+	CompatibilityProfile compatibility.ID `json:"compatibilityProfile"`
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID `json:"modelProfile"`
+	// Behavior is the resolved profile, for display and option checks.
+	Behavior modelprofile.Profile `json:"behavior"`
 }
 
 // ProviderDescriptor describes the built-in catalog and host support.
@@ -75,15 +88,22 @@ type Contract struct {
 // depend on the installed hardware and drivers. Source includes pinned
 // artifacts for other platforms and existing installations.
 type ProviderDescriptor struct {
+	// UnavailableReason explains in display text why Supported is false.
 	UnavailableReason string `json:"unavailableReason,omitempty"`
 	// Backends lists potential fresh installations on this host. NeMo chooses automatically.
-	Backends  []string       `json:"backends"`
-	Source    *RuntimeSource `json:"source,omitempty"`
-	ID        ProviderID     `json:"id"`
-	Name      string         `json:"name"`
-	Version   string         `json:"version"`
-	Supported bool           `json:"supported"`
-	Models    []Model        `json:"models"`
+	Backends []string `json:"backends"`
+	// Source lists the pinned downloads.
+	Source *RuntimeSource `json:"source,omitempty"`
+	// ID identifies the engine.
+	ID ProviderID `json:"id"`
+	// Name is the display name.
+	Name string `json:"name"`
+	// Version is the pinned release.
+	Version string `json:"version"`
+	// Supported means the engine can be installed on this computer.
+	Supported bool `json:"supported"`
+	// Models lists the catalog. It does not show what is installed.
+	Models []Model `json:"models"`
 }
 
 // Providers own their metadata, qualification and adapter construction. This
@@ -101,7 +121,7 @@ var providers = map[ProviderID]provider{NeMoSpeechCPP: nemoProvider{}, LlamaCPP:
 func Qualify(id ProviderID, model string, role compatibility.Role) (Contract, error) {
 	p, ok := providers[id]
 	if !ok {
-		return Contract{}, errors.New("Choose a supported managed runtime provider.")
+		return Contract{}, errors.New("choose a supported managed runtime provider")
 	}
 	return p.qualify(model, role)
 }
@@ -113,14 +133,14 @@ var instanceIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 // to check the entire inventory for duplicate IDs and size limits.
 func ValidateInstance(i Instance) error {
 	if !instanceIDPattern.MatchString(i.ID) || windowsReservedID(i.ID) {
-		return errors.New("Choose a safe runtime instance ID of at most 64 characters.")
+		return errors.New("choose a safe runtime instance ID of at most 64 characters")
 	}
 	if !utf8.ValidString(i.Name) || len(i.Name) > 80 || strings.TrimSpace(i.Name) == "" || strings.ContainsAny(i.Name, "\x00\r\n") {
-		return errors.New("Choose a runtime name of at most 80 UTF-8 bytes.")
+		return errors.New("choose a runtime name of at most 80 UTF-8 bytes")
 	}
 	p, ok := providers[i.Provider]
 	if !ok {
-		return errors.New("Choose a supported managed runtime provider.")
+		return errors.New("choose a supported managed runtime provider")
 	}
 	if i.DiarizationModel != "" {
 		if _, err := p.qualify(i.DiarizationModel, compatibility.Diarization); err != nil {
@@ -128,12 +148,12 @@ func ValidateInstance(i Instance) error {
 		}
 		c, err := p.qualify(i.Model, compatibility.Transcription)
 		if err != nil || !c.Behavior.Capabilities.FileDiarization {
-			return errors.New("Choose a transcription model that supports speaker labels.")
+			return errors.New("choose a transcription model that supports speaker labels")
 		}
 	}
 	if i.SpeechModel != "" {
 		if i.Provider != NeMoSpeechCPP {
-			return errors.New("This runtime provider does not support a separate speech model.")
+			return errors.New("this runtime provider does not support a separate speech model")
 		}
 		if _, err := p.qualify(i.SpeechModel, compatibility.Speech); err != nil {
 			return err
@@ -141,13 +161,13 @@ func ValidateInstance(i Instance) error {
 	}
 	if i.CleanupModel != "" {
 		if i.Provider != LlamaCPP {
-			return errors.New("This runtime provider does not support a separate cleanup model.")
+			return errors.New("this runtime provider does not support a separate cleanup model")
 		}
 		if _, err := p.qualify(i.CleanupModel, compatibility.PostProcessing); err != nil {
 			return err
 		}
 		if _, err := p.qualify(i.Model, compatibility.PostProcessing); err == nil {
-			return errors.New("The selected model already provides cleanup.")
+			return errors.New("the selected model already provides cleanup")
 		}
 	}
 	if i.Provider == NeMoSpeechCPP {
@@ -159,7 +179,7 @@ func ValidateInstance(i Instance) error {
 			return nil
 		}
 	}
-	return errors.New("Choose a qualified model for this runtime provider.")
+	return errors.New("choose a qualified model for this runtime provider")
 }
 func windowsReservedID(id string) bool {
 	switch id {
@@ -174,7 +194,7 @@ func windowsReservedID(id string) bool {
 // otherwise repairable settings. Manager reservations prohibit adding copies.
 func ValidateInstances(instances []Instance) error {
 	if len(instances) > MaxInstances {
-		return errors.New("Too many managed runtime instances.")
+		return errors.New("too many managed runtime instances")
 	}
 	seen := make(map[string]bool, len(instances))
 	for _, i := range instances {
@@ -182,7 +202,7 @@ func ValidateInstances(instances []Instance) error {
 			return err
 		}
 		if seen[i.ID] {
-			return errors.New("Runtime instance IDs must be unique.")
+			return errors.New("runtime instance IDs must be unique")
 		}
 		seen[i.ID] = true
 	}

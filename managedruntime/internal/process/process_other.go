@@ -8,5 +8,5 @@ import (
 )
 
 func startOwnedProcess(*exec.Cmd) (func(), int, error) {
-	return nil, 0, errors.New("Managed runtimes are unavailable on this platform.")
+	return nil, 0, errors.New("managed runtimes are unavailable on this platform")
 }

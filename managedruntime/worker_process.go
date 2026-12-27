@@ -140,7 +140,7 @@ func (s *worker) stopProcess(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(4 * time.Second):
-			return errors.New("Managed speech did not stop in time.")
+			return errors.New("managed speech did not stop in time")
 		}
 	}
 	s.mu.Lock()

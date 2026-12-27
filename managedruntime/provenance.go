@@ -22,8 +22,14 @@ import (
 // its archive count, including extraction and verification. A model gets 45
 // minutes including its companions. The host may impose shorter limits.
 type ArtifactRequest struct {
-	Filename, URL, SHA256 string
-	SizeBytes             int64
+	// Filename is a name hint for the file.
+	Filename string
+	// URL is the default download address, or empty.
+	URL string
+	// SHA256 is the checksum in lowercase hex.
+	SHA256 string
+	// SizeBytes is the exact size.
+	SizeBytes int64
 }
 
 // ModelAcquisitionMethod identifies the default source when OpenArtifact is nil.
@@ -44,16 +50,26 @@ const (
 // Publisher for direct downloads is the hosting repository namespace, not an
 // assertion about the model's original training author.
 type ModelSource struct {
+	// AcquisitionMethod says what downloads the file.
 	AcquisitionMethod ModelAcquisitionMethod `json:"acquisitionMethod"`
-	MetadataOrigin    string                 `json:"metadataOrigin"`
-	Publisher         string                 `json:"publisher,omitempty"`
-	Repository        string                 `json:"repository"`
-	RepositoryURL     string                 `json:"repositoryURL,omitempty"`
-	Revision          string                 `json:"revision"`
-	Filename          string                 `json:"filename"`
-	SHA256            string                 `json:"sha256"`
-	URL               string                 `json:"url,omitempty"`
-	Companions        []*ModelSource         `json:"companions,omitempty"`
+	// MetadataOrigin says where the pinned details come from.
+	MetadataOrigin string `json:"metadataOrigin"`
+	// Publisher is the account that hosts the file, or empty.
+	Publisher string `json:"publisher,omitempty"`
+	// Repository is the repository that holds the file.
+	Repository string `json:"repository"`
+	// RepositoryURL is the repository's web page, or empty.
+	RepositoryURL string `json:"repositoryURL,omitempty"`
+	// Revision is the pinned version of the repository.
+	Revision string `json:"revision"`
+	// Filename is the file's name.
+	Filename string `json:"filename"`
+	// SHA256 is the file's checksum in lowercase hex.
+	SHA256 string `json:"sha256"`
+	// URL is the direct download address, or empty.
+	URL string `json:"url,omitempty"`
+	// Companions lists other files the model needs.
+	Companions []*ModelSource `json:"companions,omitempty"`
 }
 
 func (s modelSpec) source(method ModelAcquisitionMethod) *ModelSource {
@@ -77,21 +93,31 @@ func (s modelSpec) source(method ModelAcquisitionMethod) *ModelSource {
 // e.g. llama.cpp CUDA requires both its server and CUDA dependency archives.
 // Installation admission remains authoritative for available binary choices.
 type RuntimeSource struct {
-	RepositoryURL string            `json:"repositoryURL"`
-	ReleaseURL    string            `json:"releaseURL"`
-	Artifacts     []RuntimeArtifact `json:"artifacts"`
+	// RepositoryURL is the engine's source repository.
+	RepositoryURL string `json:"repositoryURL"`
+	// ReleaseURL is the web page of the pinned release.
+	ReleaseURL string `json:"releaseURL"`
+	// Artifacts lists the pinned archives.
+	Artifacts []RuntimeArtifact `json:"artifacts"`
 }
 
 // RuntimeArtifact identifies one pinned archive. A backend may require
 // multiple archives for the same OS and architecture.
 type RuntimeArtifact struct {
-	OS           string `json:"os"`
+	// OS is the operating system, as in [runtime.GOOS].
+	OS string `json:"os"`
+	// Architecture is the processor type, as in [runtime.GOARCH].
 	Architecture string `json:"architecture"`
-	Backend      string `json:"backend"`
-	Filename     string `json:"filename"`
-	URL          string `json:"url"`
-	SHA256       string `json:"sha256"`
-	SizeBytes    int64  `json:"sizeBytes"`
+	// Backend is "cpu", "cuda", "metal", or "vulkan".
+	Backend string `json:"backend"`
+	// Filename is the archive's name.
+	Filename string `json:"filename"`
+	// URL is the download address.
+	URL string `json:"url"`
+	// SHA256 is the archive's checksum in lowercase hex.
+	SHA256 string `json:"sha256"`
+	// SizeBytes is the archive's exact size.
+	SizeBytes int64 `json:"sizeBytes"`
 }
 
 // Project only built-in acquisition recipes. No renderer URL, filesystem state,

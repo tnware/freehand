@@ -56,7 +56,7 @@ func (n nemoProvider) model(id string) Model {
 func (nemoProvider) qualify(model string, role compatibility.Role) (Contract, error) {
 	q, ok := qualified[model]
 	if !ok {
-		return Contract{}, errors.New("Choose a supported managed speech model.")
+		return Contract{}, errors.New("choose a supported managed speech model")
 	}
 	c, err := modelprofile.Resolve(modelprofile.ID(q.Profile), compatibility.NeMoSpeechV1, role)
 	if err != nil {

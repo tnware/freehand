@@ -79,7 +79,9 @@ func responseFailure(err error, ctx context.Context, operation, message string) 
 //   - "invalid_sse_event": the stream contained an event that is not valid
 //   - "incompatible_sse_contract": no event matched the selected profile
 type FileStreamUnsupportedError struct {
-	Reason      string
+	// Reason says why the stream could not be used.
+	Reason string
+	// PartialText is the text accepted before the failure.
 	PartialText string
 }
 

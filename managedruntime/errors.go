@@ -13,11 +13,11 @@ import (
 var (
 	// ErrBusy means an inventory transaction or runtime operation currently
 	// prevents the requested operation from being admitted.
-	ErrBusy = errors.New("Wait for the current managed speech operation to finish.")
+	ErrBusy = errors.New("wait for the current managed speech operation to finish")
 	// ErrNotReady means an endpoint or owner is not available for the request.
-	ErrNotReady = errors.New("Managed speech is not ready. Start the selected installed model or disable managed speech.")
+	ErrNotReady = errors.New("managed speech is not ready; start the selected installed model or disable managed speech")
 	// ErrUnsupported means the host has no qualified runtime binary.
-	ErrUnsupported = errors.New("This managed runtime has no qualified binary for this operating system and architecture.")
+	ErrUnsupported = errors.New("this managed runtime has no qualified binary for this operating system and architecture")
 )
 
 var (
@@ -31,7 +31,7 @@ var (
 	ErrSupervisorRequired = process.ErrSupervisorRequired
 	// ErrUpdateRequired means the installed engine is older than the requested
 	// model needs. Call Install to update it, then download the model again.
-	ErrUpdateRequired = errors.New("Update the installed runtime before downloading this model.")
+	ErrUpdateRequired = errors.New("update the installed runtime before downloading this model")
 	// ErrNotInstalled means the selected engine or model was unavailable at Start.
 	ErrNotInstalled = errors.New("selected runtime or model is not installed")
 )

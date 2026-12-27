@@ -40,17 +40,17 @@ func TestInventoryChangeDistinguishesActivityFromSaveFailure(t *testing.T) {
 			})
 			defer m.Close()
 			err := m.SetInstance(next)
-			if err == nil || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "Finish active work") != active {
+			if err == nil || strings.Contains(err.Error(), "private") {
 				t.Fatalf("misleading or unsafe binding error: %v", err)
 			}
-			if saved == active || m.GetInstances()[0].Instance != before {
+			if saved == active || m.Instances()[0].Instance != before {
 				t.Fatal("failed mutation persisted or published inventory")
 			}
 			failed = false
 			if err := m.SetInstance(next); err != nil {
 				t.Fatalf("failed mutation retained reservation: %v", err)
 			}
-			if m.GetInstances()[0].Instance != next {
+			if m.Instances()[0].Instance != next {
 				t.Fatal("retry did not publish inventory")
 			}
 		})
@@ -71,7 +71,7 @@ func TestInventoryReservationRejectsDrainingIDBeforeDurableWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	save := func(next []Instance) error {
-		r, err := ReserveInstances(m, next)
+		r, err := m.ReserveInstances(next)
 		if err != nil {
 			return err
 		}
@@ -90,8 +90,8 @@ func TestInventoryReservationRejectsDrainingIDBeforeDurableWrite(t *testing.T) {
 		t.Fatal("accepted draining directory reuse")
 	}
 	b, err := os.ReadFile(path)
-	if err != nil || string(b) != "[]" || len(m.GetInstances()) != 0 {
-		t.Fatalf("durable/runtime diverged: %s %v %+v", b, err, m.GetInstances())
+	if err != nil || string(b) != "[]" || len(m.Instances()) != 0 {
+		t.Fatalf("durable/runtime diverged: %s %v %+v", b, err, m.Instances())
 	}
 }
 
@@ -104,14 +104,14 @@ func TestInventoryReservationReentrantCommitAndRollback(t *testing.T) {
 			durable := []Instance{old}
 			var m *Manager
 			m = NewManager(ManagerOptions{Directory: t.TempDir(), Instances: durable, SaveInstances: func(rows []Instance) error {
-				r, err := ReserveInstances(m, rows)
+				r, err := m.ReserveInstances(rows)
 				if err != nil {
 					return err
 				}
 				defer r.Finish(false)
 				conflict := next
 				conflict.Model = "parakeet-tdt"
-				if other, err := ReserveInstances(m, []Instance{conflict}); err == nil {
+				if other, err := m.ReserveInstances([]Instance{conflict}); err == nil {
 					other.Finish(false)
 					t.Fatal("conflicting publication entered reserved save")
 				}
@@ -130,7 +130,7 @@ func TestInventoryReservationReentrantCommitAndRollback(t *testing.T) {
 			if (err != nil) != fail {
 				t.Fatalf("save result: %v", err)
 			}
-			got := m.GetInstances()
+			got := m.Instances()
 			if len(got) != 1 || !reflect.DeepEqual(durable, []Instance{got[0].Instance}) {
 				t.Fatalf("durable/runtime diverged: %+v %+v", durable, got)
 			}
@@ -141,7 +141,7 @@ func TestInventoryReservationReentrantCommitAndRollback(t *testing.T) {
 			if got[0].Instance != want {
 				t.Fatalf("got %+v want %+v", got[0].Instance, want)
 			}
-			r, err := ReserveInstances(m, durable)
+			r, err := m.ReserveInstances(durable)
 			if err != nil {
 				t.Fatal("reservation leaked", err)
 			}

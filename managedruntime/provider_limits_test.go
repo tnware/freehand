@@ -90,7 +90,7 @@ func TestProviderInventoryRejectsNewCopiesPreservesLegacyRecovery(t *testing.T) 
 	if m.initErr != nil {
 		t.Fatal("repairable inventory rejected", m.initErr)
 	}
-	if err := ApplyInstances(m, []Instance{one, two}); err != nil {
+	if err := m.ApplyInstances([]Instance{one, two}); err != nil {
 		t.Fatal("unchanged legacy inventory rejected", err)
 	}
 	three := one
@@ -98,7 +98,7 @@ func TestProviderInventoryRejectsNewCopiesPreservesLegacyRecovery(t *testing.T) 
 	if err := m.SetInstance(three); err == nil {
 		t.Fatal("created third copy of provider")
 	}
-	if r, err := ReserveInstances(m, []Instance{one, two, three}); err == nil {
+	if r, err := m.ReserveInstances([]Instance{one, two, three}); err == nil {
 		r.Finish(false)
 		t.Fatal("reserved duplicate provider for persistence")
 	}
@@ -113,7 +113,7 @@ func TestProviderInventoryRejectsNewCopiesPreservesLegacyRecovery(t *testing.T) 
 	}
 	fresh := NewManager(ManagerOptions{Directory: t.TempDir()})
 	defer fresh.Close()
-	if r, err := ReserveInstances(fresh, []Instance{one, two}); err == nil {
+	if r, err := fresh.ReserveInstances([]Instance{one, two}); err == nil {
 		r.Finish(false)
 		t.Fatal("fresh duplicate inventory accepted")
 	}

@@ -28,6 +28,6 @@ A llama.cpp server ends the session when its context is full, even while audio i
 
 Hosts that queue work from finalized turns can set `Options.OnFailure` to invalidate pending work before `Failed()` closes. It runs once on a session failure, may overlap an update callback, and must return promptly. The host remains responsible for delivery safety and cancellation.
 
-Credentials are request-scoped and never persisted or exposed through results. Errors may implement `interface { error; DiagnosticKind() string }` for a bounded diagnostic classification. The host retains credential storage, endpoint ownership policy, recording limits, UI state, cleanup decisions, and safe delivery.
+Credentials are request-scoped and never persisted or exposed through results. Failures from `Open` and `Session.Wait` are `*realtime.Error`, whose `Kind` separates a rejected request from an unreachable server, a timeout or a cancellation. `Status` holds the HTTP status when the server refused the connection. `ErrAudioOverflow` is the one exception. The host retains credential storage, endpoint ownership policy, recording limits, UI state, cleanup decisions, and safe delivery.
 
 See the [paced PCM reader example](../examples/realtime) for the complete producer lifecycle, including cancellation and read failure.

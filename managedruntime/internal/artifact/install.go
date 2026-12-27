@@ -20,7 +20,7 @@ type Asset struct {
 	Size                 int64
 }
 
-var ErrIntegrity = errors.New("Runtime integrity verification failed. Remove and reinstall the runtime.")
+var ErrIntegrity = errors.New("runtime integrity verification failed; remove and reinstall the runtime")
 var ErrDownload = errors.New("artifact server rejected the download")
 
 // ContextReader stops synchronous file and response reads after cancellation.
