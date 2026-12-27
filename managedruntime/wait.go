@@ -1,0 +1,97 @@
+package managedruntime
+
+import (
+	"context"
+	"errors"
+
+	"go.tnw.sh/freehand/compatibility"
+)
+
+// Operation outcomes are stable values in Status and Changed snapshots.
+const (
+	OutcomeRunning   = "running"
+	OutcomeSucceeded = "succeeded"
+	OutcomeFailed    = "failed"
+	OutcomeCancelled = "cancelled"
+)
+
+var (
+	// ErrOperationFailed identifies an admitted operation that failed. See Operation.Error for a safe description.
+	ErrOperationFailed = errors.New("managed runtime operation failed")
+	// ErrOperationSuperseded means the requested ID is no longer the instance's current operation.
+	ErrOperationSuperseded = errors.New("managed runtime operation is no longer current")
+)
+
+// Waiters retain this receipt even if the next operation replaces the snapshot.
+type operationCompletion struct {
+	done   chan struct{}
+	result Operation
+}
+
+// WaitOperation waits for one admitted operation, including the initial
+// inspection by [Manager.Initialize]. Pass the ID from a status snapshot.
+// If another operation has already replaced that ID, WaitOperation returns
+// [ErrOperationSuperseded]. Pass zero to capture the latest operation only
+// when the host serializes changes.
+//
+// A failed operation returns its terminal record and [ErrOperationFailed].
+// A canceled operation returns its record and [context.Canceled] while its
+// owner remains active. Canceling ctx stops only the wait. Use [Manager.Cancel]
+// to stop the underlying work. Do not block a Changed callback on a wait.
+func (m *Manager) WaitOperation(ctx context.Context, instanceID string, operationID uint64) (Operation, error) {
+	if err := ctx.Err(); err != nil {
+		return Operation{}, err
+	}
+	m.mu.Lock()
+	w := m.workers[instanceID]
+	if w == nil || m.closed || m.ctx == nil {
+		m.mu.Unlock()
+		return Operation{}, ErrNotReady
+	}
+	w.mu.Lock()
+	completion, id, supported, owner := w.completion, w.status.Operation.ID, w.status.Supported, w.ctx
+	w.mu.Unlock()
+	m.mu.Unlock()
+	if !supported {
+		return Operation{}, ErrUnsupported
+	}
+	if completion == nil || owner == nil {
+		return Operation{}, ErrNotReady
+	}
+	if operationID != 0 && operationID != id {
+		return Operation{}, ErrOperationSuperseded
+	}
+	select {
+	case <-ctx.Done():
+		return Operation{}, ctx.Err()
+	case <-owner.Done():
+		return Operation{}, ErrNotReady
+	case <-completion.done:
+		if err := ctx.Err(); err != nil {
+			return Operation{}, err
+		}
+		if owner.Err() != nil {
+			return Operation{}, ErrNotReady
+		}
+		op := completion.result
+		switch op.Outcome {
+		case OutcomeSucceeded:
+			return op, nil
+		case OutcomeCancelled:
+			return op, context.Canceled
+		default:
+			return op, ErrOperationFailed
+		}
+	}
+}
+
+// WaitReady waits for the current operation to succeed, then calls
+// [Manager.ResolveFor] with the exact instance and role. It never starts a
+// model or waits for a future [Manager.Start]. The returned endpoint has the
+// same lifetime and request admission rules as one from [Manager.ResolveFor].
+func (m *Manager) WaitReady(ctx context.Context, expected Instance, role compatibility.Role) (ResolvedEndpoint, error) {
+	if _, err := m.WaitOperation(ctx, expected.ID, 0); err != nil {
+		return ResolvedEndpoint{}, err
+	}
+	return m.ResolveFor(expected, role)
+}

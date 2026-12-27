@@ -44,6 +44,7 @@ type worker struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
 	operationCancel context.CancelFunc
+	completion      *operationCompletion
 	processCancel   context.CancelFunc
 	output          processOutput
 	outputLaunch    uint64
@@ -115,19 +116,26 @@ func (s *worker) resolveLocked() (runtimeEndpoint, error) {
 	// Mutation reserves busy before entering the activity gate. A start that
 	// already captured an endpoint holds that gate until its active publication;
 	// later starts must not cross the guard-to-transition gap.
-	if !s.status.Supported || s.closed || s.busy || s.status.State != "running" || !s.endpoint.Enabled {
+	if !s.status.Supported || s.closed || s.busy || s.status.State != "running" || !s.liveEndpointLocked() {
 		return runtimeEndpoint{}, ErrNotReady
 	}
-	// The monitor may be waiting for this mutex after the child has exited.
-	// Never lease its endpoint just because the status event has not caught up.
-	if s.process != nil {
-		select {
-		case <-s.process.Done():
-			return runtimeEndpoint{}, ErrNotReady
-		default:
-		}
-	}
 	return s.endpoint, nil
+}
+
+// The process monitor may still be waiting for the lock after a child exits.
+func (s *worker) liveEndpointLocked() bool {
+	if s.process == nil || !s.endpoint.Enabled {
+		return false
+	}
+	if s.endpoint.BaseURL == "" || s.endpoint.Model == "" || (s.configuration.SpeechModel != "" && s.endpoint.SpeechModel == "") {
+		return false
+	}
+	select {
+	case <-s.process.Done():
+		return false
+	default:
+		return true
+	}
 }
 
 func (s *worker) admitLocked() error {

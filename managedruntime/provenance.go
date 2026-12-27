@@ -9,11 +9,14 @@ import (
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
+// ModelAcquisitionMethod identifies which component fetches a model's files.
 type ModelAcquisitionMethod string
 
 const (
+	// FreehandHuggingFace means the library fetches a pinned Hugging Face file.
 	FreehandHuggingFace ModelAcquisitionMethod = "freehand_hugging_face"
-	NeMoModelManager    ModelAcquisitionMethod = "nemo_model_manager"
+	// NeMoModelManager delegates acquisition to NeMo's model manager.
+	NeMoModelManager ModelAcquisitionMethod = "nemo_model_manager"
 )
 
 // ModelSource discloses acquisition ownership and the pins Freehand verifies.
@@ -62,6 +65,8 @@ type RuntimeSource struct {
 	Artifacts     []RuntimeArtifact `json:"artifacts"`
 }
 
+// RuntimeArtifact identifies one pinned archive. A backend may require
+// multiple archives for the same OS and architecture.
 type RuntimeArtifact struct {
 	OS           string `json:"os"`
 	Architecture string `json:"architecture"`

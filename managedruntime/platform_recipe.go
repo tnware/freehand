@@ -65,9 +65,18 @@ func recipeFor(provider ProviderID, os, arch, backend string) (platformRecipe, b
 }
 
 func hostBackends(provider ProviderID) []string {
+	return installableBackends(provider, runtime.GOOS, runtime.GOARCH)
+}
+
+// NeMo selects automatically. Some pinned recipes remain readable solely for
+// existing installations and must not be offered for a fresh installation.
+func installableBackends(provider ProviderID, os, arch string) []string {
+	if provider == NeMoSpeechCPP && os == "darwin" && arch == "arm64" {
+		return []string{"metal"}
+	}
 	backends := []string{}
-	for _, backend := range []string{"cpu", "cuda", "metal", "vulkan"} {
-		if _, ok := recipeFor(provider, runtime.GOOS, runtime.GOARCH, backend); ok {
+	for _, backend := range []string{"cpu", "cuda", "metal"} {
+		if _, ok := recipeFor(provider, os, arch, backend); ok {
 			backends = append(backends, backend)
 		}
 	}

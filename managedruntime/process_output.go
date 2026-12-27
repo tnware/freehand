@@ -6,17 +6,25 @@ import (
 	"time"
 )
 
-// OutputRequest is exclusively for the explicitly opted-in process viewer.
+// OutputRequest selects a runtime's private output. Set After to zero for the
+// first read, then use Next from the previous [OutputSnapshot].
 type OutputRequest struct {
 	InstanceID string `json:"instanceID"`
 	After      uint64 `json:"after"`
 }
+
+// OutputChunk contains display text from stdout or stderr. Timestamp is in
+// Unix milliseconds. A chunk may contain a partial line or several lines.
 type OutputChunk struct {
 	Sequence  uint64 `json:"sequence"`
 	Timestamp int64  `json:"timestamp"`
 	Stream    string `json:"stream"`
 	Text      string `json:"text"`
 }
+
+// OutputSnapshot holds the retained output after the requested cursor.
+// When Truncated is true, discard previously displayed text before appending
+// Chunks. Treat Next as an opaque cursor scoped to the instance.
 type OutputSnapshot struct {
 	Enabled   bool          `json:"enabled"`
 	Chunks    []OutputChunk `json:"chunks"`
@@ -74,9 +82,16 @@ func (m *Manager) EnableProcessOutput(r InstanceRequest) error {
 func (m *Manager) DisableProcessOutput(r InstanceRequest) error {
 	return m.outputAccess(r.InstanceID, func(w *worker) { w.output.enabled = false })
 }
+
+// ClearProcessOutput discards retained text and resets the cursor without
+// changing read access. New output can accumulate immediately.
 func (m *Manager) ClearProcessOutput(r InstanceRequest) error {
 	return m.outputAccess(r.InstanceID, func(w *worker) { w.output.clear() })
 }
+
+// ReadProcessOutput returns a bounded snapshot, including during startup.
+// When access is disabled, Enabled is false and no text is returned. Call
+// [Manager.EnableProcessOutput] before reading sensitive output.
 func (m *Manager) ReadProcessOutput(r OutputRequest) (OutputSnapshot, error) {
 	out := OutputSnapshot{Chunks: []OutputChunk{}}
 	err := m.outputAccess(r.InstanceID, func(w *worker) {

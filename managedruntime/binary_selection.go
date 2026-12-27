@@ -9,12 +9,19 @@ import (
 type ProviderRequest struct {
 	Provider ProviderID `json:"provider"`
 }
+
+// BinaryOption describes one backend. Supported means a recipe exists for
+// the platform. Available also accounts for host requirements such as the
+// OS version or GPU driver.
 type BinaryOption struct {
 	Backend   string `json:"backend"`
 	Supported bool   `json:"supported"`
 	Available bool   `json:"available"`
 	Reason    string `json:"reason"`
 }
+
+// BinaryOptions summarizes the binary choices for this host. Check Supported
+// before using RecommendedBackend. Installation checks availability again.
 type BinaryOptions struct {
 	Provider           ProviderID     `json:"provider"`
 	OS                 string         `json:"os"`
@@ -84,9 +91,10 @@ func selectBinaryOptions(provider ProviderID, host binaryHost) (BinaryOptions, e
 	return result, nil
 }
 
-// GetBinaryOptions is advisory metadata only: never inspects/replaces an
-// installation, downloads an archive, or launches a model. Install keeps its
-// CPU default; explicit acceptance uses InstallBackend with the chosen backend.
+// GetBinaryOptions reports llama.cpp or whisper.cpp backend choices after
+// [Manager.Initialize]. It may query GPU driver metadata. It never downloads
+// files, runs a model, or changes the installation. Use [Manager.InstallBackend]
+// to request a specific choice.
 func (m *Manager) GetBinaryOptions(request ProviderRequest) (BinaryOptions, error) {
 	host := binaryHost{os: runtime.GOOS, arch: runtime.GOARCH, osVersion: hostOSVersion()}
 	if _, err := selectBinaryOptions(request.Provider, host); err != nil {

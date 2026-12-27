@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-// StartupProgress is a truthful adapter-reported detail, not the operation phase.
+// StartupProgress describes the current step within a launch. StartedAt is
+// the time this step began in Unix milliseconds.
 type StartupProgress struct {
 	Phase     string `json:"phase"`
 	StartedAt int64  `json:"startedAt"`

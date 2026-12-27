@@ -23,11 +23,11 @@ type ManagerOptions struct {
 	// A nil callback leaves persistence entirely with the host.
 	SaveInstances func([]Instance) error
 	// Changed receives bounded status snapshots, never process output. Calls may
-	// arrive on background goroutines and must return promptly. UI hosts must
-	// marshal updates onto their UI/event boundary rather than blocking here.
-	// Read-only Manager methods may be called synchronously. Mutating methods
-	// and Close must be dispatched after returning: callback publication is
-	// serialized, so synchronous mutation or shutdown can deadlock or time out.
+	// overlap across instances and must return promptly. Synchronize shared
+	// state and dispatch UI updates to the host's event loop. It is safe to
+	// read snapshots with [Manager.GetInstances] here. Publication is serialized
+	// per instance, so schedule waits, mutations, and Close after returning
+	// to avoid deadlocks or timeouts.
 	Changed func(InstanceStatus)
 	// Logger is optional. Diagnostics contain bounded operation state only.
 	Logger *slog.Logger
@@ -38,6 +38,9 @@ type ManagerOptions struct {
 	CheckIdle func() error
 }
 
+// InstanceStatus pairs a saved selection with its observed state. ActiveModel
+// and ActiveSpeechModel are the names used for requests to the running server.
+// They can differ from the catalog IDs in Instance.
 type InstanceStatus struct {
 	Instance          Instance `json:"instance"`
 	Status            Status   `json:"status"`
@@ -45,20 +48,28 @@ type InstanceStatus struct {
 	ActiveSpeechModel string   `json:"activeSpeechModel,omitempty"`
 }
 
+// InstanceRequest identifies one configured runtime by its stable instance ID.
 type InstanceRequest struct {
 	InstanceID string `json:"instanceID"`
 }
 
+// BackendRequest selects a binary for [Manager.InstallBackend]. Choose an
+// available Backend from [Manager.GetBinaryOptions] for the instance's provider.
 type BackendRequest struct {
 	InstanceID string `json:"instanceID"`
 	Backend    string `json:"backend"`
 }
 
+// ModelRequest identifies a model to download or remove. Model is a catalog
+// ID from [ProviderDescriptor], even when the server uses another name.
 type ModelRequest struct {
 	InstanceID string `json:"instanceID"`
 	Model      string `json:"model"`
 }
 
+// ResolvedEndpoint describes a running server for one role. Send Model to
+// BaseURL using Contract. CatalogModel identifies the corresponding inventory
+// entry. A change in Generation invalidates previously resolved settings.
 type ResolvedEndpoint struct {
 	InstanceID   string     `json:"instanceID"`
 	Provider     ProviderID `json:"provider"`
@@ -69,10 +80,11 @@ type ResolvedEndpoint struct {
 	Contract     Contract   `json:"contract"`
 }
 
-// Manager owns inventory and admission. Each instance delegates process state
-// to one worker. Directory is the application-data root.
-// Lock order is manager -> worker; callbacks and persistence run under neither.
+// Manager owns the configured instances and their child processes. Construct
+// it with [NewManager] and do not copy it. Concurrent callers can read status
+// while work proceeds. Conflicting operations may return [ErrBusy].
 type Manager struct {
+	// Lock order is manager then worker. Callbacks and persistence run under neither.
 	mu           sync.Mutex
 	directory    string
 	instances    []Instance
@@ -90,8 +102,9 @@ type Manager struct {
 	initErr      error
 }
 
-// NewManager is metadata-only. Invalid initial inventories fail closed at
-// startup; callers should validate before committing a settings snapshot.
+// NewManager copies the initial inventory without starting processes or
+// downloading files. [Manager.Initialize] reports invalid initial settings.
+// Use [ValidateInstances] to check settings before saving them.
 func NewManager(o ManagerOptions) *Manager {
 	m := &Manager{directory: o.Directory, save: o.SaveInstances, changed: o.Changed, logger: o.Logger, checkIdle: o.CheckIdle, workers: map[string]*worker{}, retired: map[string]*worker{}}
 	m.initErr = ValidateInstances(o.Instances)
@@ -122,6 +135,8 @@ func (m *Manager) newWorker(i Instance) *worker {
 	return w
 }
 
+// GetProviders returns the built-in catalog sorted by provider ID. It includes
+// unsupported providers and can be called before [Manager.Initialize].
 func (m *Manager) GetProviders() []ProviderDescriptor {
 	ids := make([]ProviderID, 0, len(providers))
 	for id := range providers {
@@ -141,6 +156,8 @@ func instanceSnapshot(i Instance, w *worker) InstanceStatus {
 	return InstanceStatus{Instance: i, Status: w.snapshotLocked(), ActiveModel: w.endpoint.Model, ActiveSpeechModel: w.endpoint.SpeechModel}
 }
 
+// GetInstances returns detached snapshots in inventory order. It reads the
+// last observed state without rescanning files or waiting for pending work.
 func (m *Manager) GetInstances() []InstanceStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -181,6 +198,10 @@ func (m *Manager) notifyAll() {
 	}
 }
 
+// ResolveFor returns the live endpoint for role if expected still matches the
+// entire saved instance. It returns [ErrNotReady] if the selection changed or
+// the endpoint is unavailable. It does not wait for startup or start a process.
+// Call it after admitting the host request in coordination with CheckIdle.
 func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (ResolvedEndpoint, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

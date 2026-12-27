@@ -8,6 +8,8 @@ import (
 // Initialize binds the manager and its workers to the host lifecycle. It inspects
 // existing installations and starts only instances with AutoStart enabled whose
 // selected models are already installed. It never downloads models or binaries.
+// Inspection runs asynchronously. WaitOperation(ctx, id, 0) joins it before
+// an explicit Start, Install or DownloadModel for that instance.
 // Repeated calls are harmless; after Close the manager cannot be initialized again.
 // The host must call Close during shutdown, even when ctx is canceled.
 func (m *Manager) Initialize(ctx context.Context) error {
