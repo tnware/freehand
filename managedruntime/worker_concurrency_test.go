@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func runningConcurrencyWorker(t *testing.T) *worker {
@@ -25,7 +27,7 @@ func awaitConcurrency(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-ch:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("barrier timed out")
 	}
 }

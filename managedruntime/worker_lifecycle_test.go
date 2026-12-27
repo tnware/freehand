@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestStartupRetainsProcessContext(t *testing.T) {
@@ -73,7 +75,7 @@ func (a *workerAdapter) Start(ctx context.Context, id string) (processHandle, ru
 }
 func waitWorker(t *testing.T, s *worker, state string) {
 	t.Helper()
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testwait.Limit)
 	for {
 		st := s.GetStatus()
 		s.mu.Lock()

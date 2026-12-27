@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestStreamRejectionReadDuringUpload(t *testing.T) {
@@ -31,7 +33,7 @@ func TestStreamRejectionReadDuringUpload(t *testing.T) {
 	defer server.Close()
 	client := inference.New()
 	defer client.CloseIdleConnections()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
 	_, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
 		Endpoint: inference.Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true},
@@ -70,18 +72,20 @@ func TestInterruptedFileStreamKeepsAcceptedText(t *testing.T) {
 	const delta = "data: {\"type\":\"transcript.text.delta\",\"delta\":\"accepted\"}\n\n"
 	for name, limit := range map[string]time.Duration{"deadline": 50 * time.Millisecond, "cancelled": time.Minute} {
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), limit)
-			defer cancel()
-			want := context.DeadlineExceeded
-			onDelta := func(string) {}
-			if name == "cancelled" {
-				want = context.Canceled
-				onDelta = func(string) { cancel() }
-			}
-			result, err := securityCall(ctx, interruptedClient("text/event-stream", delta), "sse", "", onDelta)
-			if text := result.(inference.TranscriptionResult).Text; !errors.Is(err, want) || text != "accepted" {
-				t.Fatalf("text=%q err=%v", text, err)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), limit)
+				defer cancel()
+				want := context.DeadlineExceeded
+				onDelta := func(string) {}
+				if name == "cancelled" {
+					want = context.Canceled
+					onDelta = func(string) { cancel() }
+				}
+				result, err := securityCall(ctx, interruptedClient("text/event-stream", delta), "sse", "", onDelta)
+				if text := result.(inference.TranscriptionResult).Text; !errors.Is(err, want) || text != "accepted" {
+					t.Fatalf("text=%q err=%v", text, err)
+				}
+			})
 		})
 	}
 }
@@ -89,11 +93,13 @@ func TestInterruptedFileStreamKeepsAcceptedText(t *testing.T) {
 func TestInterruptedResponseBodyClassification(t *testing.T) {
 	for _, route := range []string{"stt", "chat", "tts"} {
 		t.Run(route, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-			defer cancel()
-			if _, err := securityCall(ctx, interruptedClient("audio/wav", "{"), route, "", nil); !errors.Is(err, context.DeadlineExceeded) {
-				t.Fatalf("got %v", err)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+				defer cancel()
+				if _, err := securityCall(ctx, interruptedClient("audio/wav", "{"), route, "", nil); !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("got %v", err)
+				}
+			})
 		})
 	}
 }

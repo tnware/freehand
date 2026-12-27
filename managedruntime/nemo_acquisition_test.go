@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 // The OS child boundary reproduces the pinned upstream's actual file lifecycle,
@@ -75,7 +77,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 				expected = "failed"
 			}
 			sawBytes, sawVerify, released := false, false, false
-			deadline := time.After(3 * time.Second)
+			deadline := time.After(testwait.Limit)
 			for {
 				select {
 				case st := <-events:

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestManagerSaveCallbackCanReadStatus(t *testing.T) {
@@ -21,7 +22,7 @@ func TestManagerSaveCallbackCanReadStatus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("save callback deadlocked on runtime mutex")
 	}
 }

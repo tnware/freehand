@@ -10,9 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 const securityKey = "sk-reflection-canary-7f26"
@@ -40,7 +40,7 @@ func securityClient(t *testing.T, status int, headers http.Header, body string, 
 		}
 		return &http.Response{StatusCode: status, Header: headers.Clone(), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
-	return inference.NewWithHTTPClient(&http.Client{Transport: transport, Timeout: 2 * time.Second})
+	return inference.NewWithHTTPClient(&http.Client{Transport: transport, Timeout: testwait.Limit})
 }
 
 func securityCall(ctx context.Context, client *inference.Client, route, key string, delta func(string)) (any, error) {

@@ -73,6 +73,7 @@ func TestPackageDirection(t *testing.T) {
 		"compatibility":                    {"speechlanguage"},
 		"modelprofile":                     {"compatibility", "speechlanguage"},
 		"internal/httptransport":           {},
+		"internal/testwait":                {},
 		"inference":                        {"compatibility", "modelprofile", "speechlanguage", "pcm", "diarization", "internal/httptransport"},
 		"realtime":                         {"compatibility", "modelprofile", "speechlanguage", "pcm", "internal/httptransport"},
 		"managedruntime":                   {"compatibility", "modelprofile", "speechlanguage", "pcm", "managedruntime/internal/artifact", "managedruntime/internal/process"},

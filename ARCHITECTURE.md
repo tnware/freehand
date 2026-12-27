@@ -17,6 +17,7 @@ The desktop app is one consumer. A capability can belong here even if that app n
 | `realtime` | NeMo and vLLM session protocols and authoritative finalization | Contracts, language, PCM, private HTTP admission |
 | `managedruntime` | Inventory, asynchronous operations, runtime state, endpoint generations, publication | Contracts, language, PCM, private artifact/process mechanics |
 | `internal/httptransport` | Endpoint/header admission and redirect-denying HTTP client snapshots | None |
+| `internal/testwait` | The time limit tests wait with; used by tests only | None |
 | `managedruntime/internal/artifact` | Verified acquisition, safe archive extraction, atomic installation | None |
 | `managedruntime/internal/process` | Platform process ownership, listener checks, bounded output | None |
 | `cmd/freehand-transcribe` | Explicit local setup and batch file transcription | Public compatibility, inference and managedruntime packages |

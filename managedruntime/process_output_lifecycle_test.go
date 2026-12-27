@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 type outputStartupAdapter struct {
@@ -39,7 +41,7 @@ func TestProcessOutputChild(t *testing.T) {
 	}
 	fmt.Fprint(os.Stdout, "\x1b[32mstartup private text\x1b[0m\r\x1b[Kready\n\x1b]52;c;hidden clipboard\a")
 	fmt.Fprint(os.Stderr, "startup stderr\n")
-	time.Sleep(20 * time.Second)
+	time.Sleep(time.Minute)
 	os.Exit(0)
 }
 func TestProcessOutputDuringStartupAndFailure(t *testing.T) {
@@ -57,7 +59,7 @@ func TestProcessOutputDuringStartupAndFailure(t *testing.T) {
 	}
 	select {
 	case <-a.launched:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("launch deadline")
 	}
 	req := InstanceRequest{InstanceID: "test"}
@@ -68,7 +70,7 @@ func TestProcessOutputDuringStartupAndFailure(t *testing.T) {
 	if err := m.EnableProcessOutput(req); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Limit)
 	for {
 		snap, _ := m.ReadProcessOutput(OutputRequest{InstanceID: "test"})
 		var text strings.Builder

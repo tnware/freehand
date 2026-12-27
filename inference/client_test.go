@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/internal/testwait"
 )
 
 func TestTranscribeShape(t *testing.T) {
@@ -271,7 +273,7 @@ func TestTranscribeFileCancellationAfterUpload(t *testing.T) {
 	}()
 	select {
 	case <-uploaded:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("upload did not complete")
 	}
 	cancel()
@@ -285,7 +287,7 @@ func TestTranscribeFileCancellationAfterUpload(t *testing.T) {
 		if errors.As(err, &unsupported) {
 			t.Fatalf("cancellation was classified as unsupported: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testwait.Limit):
 		t.Fatal("cancelled request did not return")
 	}
 }
