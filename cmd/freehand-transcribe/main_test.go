@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,6 +41,21 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(data); err != nil || len(entries) > 0 {
 		t.Fatalf("unexpected setup: %v %v", entries, err)
+	}
+}
+
+func TestRuntimeFileFailure(t *testing.T) {
+	for _, op := range []string{"mkdir", "open", "write"} {
+		err := &os.PathError{Op: op, Path: "private", Err: os.ErrInvalid}
+		if !runtimeFileFailure(errors.Join(managedruntime.ErrOperationFailed, err)) {
+			t.Errorf("missing storage guidance for %s", op)
+		}
+		if runtimeFileFailure(err) {
+			t.Errorf("treated unrelated %s failure as a runtime failure", op)
+		}
+	}
+	if !runtimeFileFailure(errors.Join(managedruntime.ErrOperationFailed, os.ErrPermission)) {
+		t.Fatal("missing guidance for permission failure")
 	}
 }
 

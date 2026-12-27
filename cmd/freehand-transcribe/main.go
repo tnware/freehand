@@ -39,6 +39,17 @@ func (e *cacheMiss) Error() string {
 	return msg
 }
 
+func runtimeFileFailure(err error) bool {
+	if !errors.Is(err, managedruntime.ErrOperationFailed) {
+		return false
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return true
+	}
+	fileErr, ok := errors.AsType[*os.PathError](err)
+	return ok && (fileErr.Op == "write" || fileErr.Op == "mkdir" || fileErr.Op == "open")
+}
+
 func execute(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("freehand-transcribe", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -102,7 +113,6 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	if err := run(ctx, options, i, flags.Args(), stdout); err != nil {
 		missing, cacheMissed := errors.AsType[*cacheMiss](err)
 		_, dnsFailed := errors.AsType[*net.DNSError](err)
-		fileErr, fileFailed := errors.AsType[*os.PathError](err)
 		switch {
 		case ctx.Err() != nil:
 			fmt.Fprintln(stderr, ctx.Err())
@@ -114,8 +124,8 @@ func execute(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Artifact verification failed. Check the source files. For a damaged installation, run -setup with a fresh -data directory.")
 		case dnsFailed:
 			fmt.Fprintln(stderr, "Cannot resolve the server name. Check DNS or supply an offline cache.")
-		case fileFailed && fileErr.Op == "write" && errors.Is(err, managedruntime.ErrOperationFailed):
-			fmt.Fprintln(stderr, "Cannot write runtime files. Check free space and directory permissions.")
+		case runtimeFileFailure(err):
+			fmt.Fprintln(stderr, "Cannot access runtime files. Check the data and cache paths, permissions and free space.")
 		case errors.Is(err, managedruntime.ErrDownload):
 			fmt.Fprintln(stderr, "The download server rejected the request. Check connectivity or supply an offline cache.")
 		case errors.Is(err, managedruntime.ErrUnsupported):

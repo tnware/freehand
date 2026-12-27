@@ -165,6 +165,27 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 	}
 }
 
+func TestBuiltInPullRecoversInterruptedHostTokenizer(t *testing.T) {
+	root := t.TempDir()
+	a, calls := managedSpeechBundleFixture(t, root)
+	dir := nemoTokenizerDirectory(root)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".download-123"), []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Pull(t.Context(), "magpie-tts", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(*calls, " "), "model pull") {
+		t.Fatal("retry did not use the built-in downloader")
+	}
+	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestHostArchiveRejectsInvalidStream(t *testing.T) {
 	data := zipFixture(t, map[string]string{"server": "test"})
 	pin := artifact.Asset{Backend: "cpu", URL: "https://example.invalid/runtime.zip", Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}

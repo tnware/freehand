@@ -232,6 +232,12 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	if !found {
 		return errors.New("The selected model is not in the qualified runtime catalog.")
 	}
+	// An interrupted host transfer can be retried with either source.
+	if id == "magpie-tts" {
+		if err := clearTokenizerStages(a.root); err != nil {
+			return err
+		}
+	}
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
 	if a.source != nil {
