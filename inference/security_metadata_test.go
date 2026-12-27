@@ -52,7 +52,7 @@ func TestTranscriptionSplitCredentialStillRejectsCompletingDelta(t *testing.T) {
 	stream := "data: {\"type\":\"transcript.text.delta\",\"delta\":\"split-key-\"}\n\n" +
 		"data: {\"type\":\"transcript.text.delta\",\"delta\":\"canary\"}\n\n"
 	var deltas strings.Builder
-	result, err := readTranscriptionSSE(strings.NewReader(stream), key, func(s string) { deltas.WriteString(s) })
+	result, err := readTranscriptionSSE(t.Context(), strings.NewReader(stream), key, func(s string) { deltas.WriteString(s) })
 	failure, ok := err.(*Error)
 	if !ok || failure.Kind != "credential_reflection" || result.Text != "" {
 		t.Fatalf("expected split credential rejection, got %v", err)

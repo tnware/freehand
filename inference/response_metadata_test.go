@@ -77,7 +77,7 @@ func TestTranscriptionStreamCapturesTerminalMetadata(t *testing.T) {
 		"data: {\"type\":\"transcript.text.done\",\"text\":\"Hello world.\",\"id\":\"transcript_stream\",\"model\":\"gpt-4o-mini-transcribe\",\"language\":\"en\",\"usage\":{\"type\":\"duration\",\"seconds\":4.75}}\n\n" +
 		"data: [DONE]\n\n")
 
-	result, err := readTranscriptionSSE(stream, "", nil)
+	result, err := readTranscriptionSSE(t.Context(), stream, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestChatCompletionCapturesPortableAndProviderMetadata(t *testing.T) {
 }
 
 func TestMalformedOptionalMetadataDoesNotRejectText(t *testing.T) {
-	result, err := readTranscriptionJSON(strings.NewReader(`{"text":"still valid","usage":"not an object","duration":"unknown","languages":{"unexpected":true}}`), maxResponse, "")
+	result, err := readTranscriptionJSON(t.Context(), strings.NewReader(`{"text":"still valid","usage":"not an object","duration":"unknown","languages":{"unexpected":true}}`), maxResponse, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,11 +3,13 @@ package inference
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"go.tnw.sh/freehand/compatibility"
 )
@@ -114,7 +116,7 @@ func TestVLLMStreamCompletionAndFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var delta strings.Builder
-			result, err := readVLLMTranscriptionSSE(strings.NewReader(tc.body), "private-key", func(s string) { delta.WriteString(s) })
+			result, err := readVLLMTranscriptionSSE(t.Context(), strings.NewReader(tc.body), "private-key", func(s string) { delta.WriteString(s) })
 			if (err != nil) != tc.fail || result.Text != tc.want {
 				t.Fatalf("text=%q err=%v", result.Text, err)
 			}
@@ -125,9 +127,17 @@ func TestVLLMStreamCompletionAndFailure(t *testing.T) {
 	}
 }
 
+func TestVLLMStreamReadTimeoutKeepsAcceptedText(t *testing.T) {
+	reader := io.MultiReader(strings.NewReader(vllmEvent("accepted", "")), iotest.ErrReader(context.DeadlineExceeded))
+	result, err := readVLLMTranscriptionSSE(t.Context(), reader, "", nil)
+	if !errors.Is(err, context.DeadlineExceeded) || result.Text != "accepted" {
+		t.Fatalf("text=%q err=%v", result.Text, err)
+	}
+}
+
 func TestVLLMStreamCredentialAcrossChunks(t *testing.T) {
 	var published strings.Builder
-	result, err := readVLLMTranscriptionSSE(strings.NewReader(vllmEvent("safe pri", "")+vllmEvent("vate-key", "stop")+"data: [DONE]\n\n"), "private-key", func(s string) { published.WriteString(s) })
+	result, err := readVLLMTranscriptionSSE(t.Context(), strings.NewReader(vllmEvent("safe pri", "")+vllmEvent("vate-key", "stop")+"data: [DONE]\n\n"), "private-key", func(s string) { published.WriteString(s) })
 	if err == nil || result.Text != "" || strings.Contains(published.String(), "private-key") {
 		t.Fatalf("credential reflection: %+v %v", result, err)
 	}

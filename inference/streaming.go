@@ -2,6 +2,7 @@ package inference
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"strings"
@@ -11,14 +12,14 @@ import (
 	"go.tnw.sh/freehand/compatibility"
 )
 
-func readTranscriptionSSE(reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
+func readTranscriptionSSE(ctx context.Context, reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
 	contract, _ := compatibility.Resolve(compatibility.Generic, compatibility.Transcription)
-	return readTranscriptionSSEContract(reader, key, onDelta, contract.Capabilities)
+	return readTranscriptionSSEContract(ctx, reader, key, onDelta, contract.Capabilities)
 }
 
-func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(string), caps compatibility.Capabilities) (TranscriptionResult, error) {
+func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key string, onDelta func(string), caps compatibility.Capabilities) (TranscriptionResult, error) {
 	if caps.VLLMTranscriptionEvents {
-		return readVLLMTranscriptionSSE(reader, key, onDelta)
+		return readVLLMTranscriptionSSE(ctx, reader, key, onDelta)
 	}
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
@@ -30,7 +31,11 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 	// Only already accepted, credential-checked text may survive an incomplete
 	// response. Keep this a response failure, not evidence to disable streaming.
 	incomplete := func(message string) (TranscriptionResult, error) {
-		return TranscriptionResult{Text: accumulated.String(), Metadata: ResponseMetadata{RequestCount: 1}}, &Error{Kind: "response", Message: message}
+		partial := TranscriptionResult{Text: accumulated.String(), Metadata: ResponseMetadata{RequestCount: 1}}
+		if err := scanner.Err(); err != nil {
+			return partial, responseFailure(err, ctx, "audio file transcription", message)
+		}
+		return partial, &Error{Kind: "response", Message: message}
 	}
 	readBytes := 0
 	dataEvents := 0

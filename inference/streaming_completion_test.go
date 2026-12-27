@@ -35,7 +35,7 @@ func TestTranscriptionStreamCompletionContracts(t *testing.T) {
 		{"server error preserves accepted text", delta + "data: {\"type\":\"error\",\"message\":\"private server detail\"}\n\n", "partial", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := readTranscriptionSSE(strings.NewReader(tc.body), "", nil)
+			result, err := readTranscriptionSSE(t.Context(), strings.NewReader(tc.body), "", nil)
 			var unsupported *FileStreamUnsupportedError
 			isUnsupported := errors.As(err, &unsupported)
 			text := result.Text
@@ -58,7 +58,7 @@ func (interruptedStream) Read([]byte) (int, error) { return 0, io.ErrUnexpectedE
 
 func TestTranscriptionStreamReadFailurePreservesAcceptedText(t *testing.T) {
 	reader := io.MultiReader(strings.NewReader("data: {\"type\":\"transcript.text.delta\",\"delta\":\"accepted\"}\n\n"), interruptedStream{})
-	result, err := readTranscriptionSSE(reader, "", nil)
+	result, err := readTranscriptionSSE(t.Context(), reader, "", nil)
 	var unsupported *FileStreamUnsupportedError
 	if err == nil || result.Text != "accepted" || errors.As(err, &unsupported) {
 		t.Fatalf("result=%+v err=%v", result, err)
@@ -67,7 +67,7 @@ func TestTranscriptionStreamReadFailurePreservesAcceptedText(t *testing.T) {
 
 func TestConnectionLossMidEventIsNotUnsupported(t *testing.T) {
 	reader := io.MultiReader(strings.NewReader("data: {\"type\":\"transcript.text.delta\",\"delta\":\"accepted\"}\n\ndata: {\"type\":\"trans"), interruptedStream{})
-	result, err := readTranscriptionSSE(reader, "", nil)
+	result, err := readTranscriptionSSE(t.Context(), reader, "", nil)
 	if failure, ok := errors.AsType[*Error](err); !ok || failure.Kind != "response" || result.Text != "accepted" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -81,7 +81,7 @@ func TestTranscriptCannotChangeAfterCompletion(t *testing.T) {
 		{"conflicting final", `{"type":"transcript.text.done","text":"changed"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := readTranscriptionSSE(strings.NewReader(done+"data: "+tc.extra+"\n\n"), "", func(string) { t.Error("published a late delta") })
+			result, err := readTranscriptionSSE(t.Context(), strings.NewReader(done+"data: "+tc.extra+"\n\n"), "", func(string) { t.Error("published a late delta") })
 			if err == nil || result.Text != "" {
 				t.Fatalf("accepted late data: %#v, %v", result, err)
 			}

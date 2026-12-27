@@ -1,14 +1,15 @@
 package inference
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 )
 
-func readTranscriptionJSON(reader io.Reader, limit int64, key string) (TranscriptionResult, error) {
+func readTranscriptionJSON(ctx context.Context, reader io.Reader, limit int64, key string) (TranscriptionResult, error) {
 	body, err := io.ReadAll(io.LimitReader(reader, limit+1))
 	if err != nil {
-		return TranscriptionResult{}, &Error{Kind: "response", Message: "transcription response could not be read"}
+		return TranscriptionResult{}, responseFailure(err, ctx, "audio file transcription", "transcription response could not be read")
 	}
 	if int64(len(body)) > limit {
 		return TranscriptionResult{}, &Error{Kind: "response_too_large", Message: "transcription response is too large"}

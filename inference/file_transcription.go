@@ -2,7 +2,6 @@ package inference
 
 import (
 	"context"
-	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -132,15 +131,15 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	// the writer first can deadlock a full-duplex peer with a full send buffer.
 	var result TranscriptionResult
 	if stream && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		result, err = readTranscriptionSSEContract(resp.Body, key, callbacks.Delta, contract.Capabilities)
+		result, err = readTranscriptionSSEContract(ctx, resp.Body, key, callbacks.Delta, contract.Capabilities)
 	} else {
-		result, err = readTranscriptionJSON(resp.Body, maxFileResponse, key)
+		result, err = readTranscriptionJSON(ctx, resp.Body, maxFileResponse, key)
 		if err == nil && stream {
 			if callbacks.StreamBuffered != nil {
 				callbacks.StreamBuffered()
 			}
 			if looksLikeBufferedTranscriptionSSE(result.Text) {
-				result, err = readTranscriptionSSEContract(strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
+				result, err = readTranscriptionSSEContract(ctx, strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
 			} else if callbacks.StreamUnsupported != nil {
 				callbacks.StreamUnsupported("completed_json")
 			}
@@ -152,15 +151,14 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	// Only the transport closes a successful request body. It may still be
 	// consuming EOF after the writer has reported completion.
 	writeErr := <-writeDone
-	if writeErr != nil && err == nil {
+	if err == nil {
+		// A buffered final event can still be decoded after a callback cancels
+		// the request. Keep the text for recovery without reporting success.
 		if ctx.Err() != nil {
-			return TranscriptionResult{}, requestFailure(ctx.Err(), ctx, "audio file transcription")
+			err = requestFailure(ctx.Err(), ctx, "audio file transcription")
+		} else if writeErr != nil {
+			return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
 		}
-		return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
-	}
-	// Report why the stream ended, but keep the text accepted before then.
-	if failure, ok := errors.AsType[*Error](err); ok && failure.Kind == "response" && ctx.Err() != nil {
-		err = requestFailure(ctx.Err(), ctx, "audio file transcription")
 	}
 	if key != "" && strings.Contains(result.Text, key) {
 		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}

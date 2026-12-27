@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"go.tnw.sh/freehand/inference"
@@ -94,5 +95,39 @@ func TestInterruptedResponseBodyClassification(t *testing.T) {
 				t.Fatalf("got %v", err)
 			}
 		})
+	}
+}
+
+func TestFileReadTimeoutWithoutCallerDeadline(t *testing.T) {
+	// An HTTP client can time out before the caller's context expires.
+	for _, route := range []string{"file", "sse"} {
+		t.Run(route, func(t *testing.T) {
+			client := inference.NewWithHTTPClient(&http.Client{Transport: securityTransport(func(r *http.Request) (*http.Response, error) {
+				defer r.Body.Close()
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					return nil, err
+				}
+				header := make(http.Header)
+				if route == "sse" {
+					header.Set("Content-Type", "text/event-stream")
+				}
+				body := io.NopCloser(iotest.ErrReader(context.DeadlineExceeded))
+				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: body, Request: r}, nil
+			})})
+			if _, err := securityCall(t.Context(), client, route, "", nil); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("expected a timeout, got %v", err)
+			}
+		})
+	}
+}
+
+func TestCanceledFileStreamCannotReturnSuccess(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	const events = "data: {\"type\":\"transcript.text.delta\",\"delta\":\"preview\"}\n\ndata: {\"type\":\"transcript.text.done\",\"text\":\"final\"}\n\n"
+	client := securityClient(t, http.StatusOK, http.Header{"Content-Type": {"text/event-stream"}}, events, nil)
+	_, err := securityCall(ctx, client, "sse", "", func(string) { cancel() })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation despite buffered final event, got %v", err)
 	}
 }

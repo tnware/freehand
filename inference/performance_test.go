@@ -48,7 +48,7 @@ func BenchmarkFileStream(b *testing.B) {
 	b.SetBytes(int64(len(data)))
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := readTranscriptionSSE(strings.NewReader(data), "fixture-key", nil); err != nil {
+		if _, err := readTranscriptionSSE(b.Context(), strings.NewReader(data), "fixture-key", nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -64,13 +64,13 @@ func FuzzTranscriptionFinality(f *testing.F) {
 		}
 		const key = "fixture-key"
 		var preview strings.Builder
-		result, err := readTranscriptionSSE(strings.NewReader(body), key, func(s string) { preview.WriteString(s) })
+		result, err := readTranscriptionSSE(t.Context(), strings.NewReader(body), key, func(s string) { preview.WriteString(s) })
 		if strings.Contains(preview.String(), key) || strings.Contains(result.Text, key) {
 			t.Fatal("credential in output")
 		}
 		if err == nil {
 			late := "\n\ndata: {\"type\":\"transcript.text.delta\",\"delta\":\"late\"}\n\n"
-			if _, err := readTranscriptionSSE(strings.NewReader(body+late), key, nil); err == nil {
+			if _, err := readTranscriptionSSE(t.Context(), strings.NewReader(body+late), key, nil); err == nil {
 				t.Fatal("accepted unfinished or post-final data")
 			}
 		}
