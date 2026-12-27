@@ -101,7 +101,7 @@ func run() (result error) {
 		ModelProfile:         endpoint.Contract.ModelProfile,
 	})
 	if err != nil {
-		return errors.New("transcription request failed")
+		return fmt.Errorf("transcribe: %w", err)
 	}
 	if *expect != "" {
 		if strings.TrimSpace(transcript.Text) != want {

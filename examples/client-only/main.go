@@ -80,7 +80,8 @@ func run() error {
 		Stream: *stream, Callbacks: callbacks,
 	})
 	if err != nil {
-		return errors.New("transcription request failed")
+		// Client errors never include credentials, request data, or server text.
+		return fmt.Errorf("transcribe: %w", err)
 	}
 	// Explicit command output, not a diagnostic log or clipboard operation.
 	fmt.Println(result.Text)
