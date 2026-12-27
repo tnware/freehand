@@ -275,7 +275,7 @@ func TestLlamaWarmUpUsesSelectedModel(t *testing.T) {
 	if err := llamaProvider.warmLlama(t.Context(), server.URL, "qwen3-asr-0.6b"); err != nil || requests != 1 {
 		t.Fatalf("requests=%d err=%v", requests, err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Nanosecond)
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
 	if err := llamaProvider.warmLlama(ctx, server.URL, "qwen3-asr-0.6b"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("ignored cancellation: %v", err)
