@@ -152,6 +152,9 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 					if speech {
 						extra = `,{"id":"actual Magpie name","capability":"speech"}`
 					}
+					if diarize {
+						extra += `,{"id":"diarization","capability":"diarization"}`
+					}
 					fmt.Fprintf(w, `{"data":[{"id":"actual GGUF name","capability":"transcription","word_timestamps":true,"speaker_diarization":%t}%s]}`, diarize, extra)
 				} else if r.URL.Path == "/v1/audio/transcriptions" && r.Method == http.MethodPost {
 					w.Header().Set("Content-Type", "application/json")

@@ -112,7 +112,8 @@ times produce no new attribution. Existing labels are preserved.
 For a managed NeMo instance, explicitly download and select the optional
 `sortformer` catalog entry as `Instance.DiarizationModel`. Start the instance
 with its transcription model. Selection changes invalidate the earlier
-endpoint. The managed process exposes integrated labels only. See the
+endpoint. The same process supports integrated labels and standalone
+activity. Use `ResolveFor` with `compatibility.Diarization` for the latter. See the
 [pinned API and acquisition notes](managedruntime/testdata/nemo-diarization-source.md).
 
 ## Cleanup and host workflows

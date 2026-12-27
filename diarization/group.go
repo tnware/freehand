@@ -131,10 +131,15 @@ func (r *Result) group() error {
 		// Keep segment boundaries and pauses as separate correction targets.
 		for len(r.Words) > 0 && j < len(units) && units[j].SpeakerID == u.SpeakerID {
 			next := units[j].Timing
-			if (timing == nil) != (next == nil) {
+			// Untimed normalized words can belong to the same known speaker.
+			// Only measured words contribute to the range. Keep unknown,
+			// untimed text separate from a timed but unattributed run.
+			if u.SpeakerID == "" && (timing == nil) != (next == nil) {
 				break
 			}
-			if timing != nil {
+			if timing == nil {
+				timing = copySpan(next)
+			} else if next != nil {
 				if next.Start-timing.End >= 1.5 {
 					break
 				}

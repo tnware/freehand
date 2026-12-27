@@ -101,7 +101,9 @@ type nemoUnits []nemoUnit
 // Bound record count during decoding, including arrays of tiny empty objects.
 func (items *nemoUnits) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 	if d.PeekKind() != '[' {
-		return errors.New("expected speaker array")
+		// A missing or unusable word list leaves a plain transcript.
+		// Standalone activity requires a non-nil list and rejects this case.
+		return d.SkipValue()
 	}
 	if _, err := d.ReadToken(); err != nil {
 		return err
@@ -111,9 +113,19 @@ func (items *nemoUnits) UnmarshalJSONFrom(d *jsontext.Decoder) error {
 		if len(*items) >= diarization.MaxUnits {
 			return errors.New("too many speaker items")
 		}
-		var item nemoUnit
-		if err := json.UnmarshalDecode(d, &item); err != nil {
+		raw, err := d.ReadValue()
+		if err != nil {
 			return err
+		}
+		var item nemoUnit
+		if err := json.Unmarshal(raw, &item); err != nil {
+			// Keep counting items and checking for a reflected credential
+			// even after one mistyped timing or speaker field.
+			var text struct {
+				Word string `json:"word"`
+			}
+			_ = json.Unmarshal(raw, &text)
+			item = nemoUnit{Word: text.Word, Speaker: -1}
 		}
 		*items = append(*items, item)
 	}
@@ -150,17 +162,24 @@ func readSpeakerTranscript(ctx context.Context, r io.Reader, profile modelprofil
 	if json.Unmarshal(b, &response) != nil {
 		return TranscriptionResult{}, invalidSpeakerResponse()
 	}
+	if key != "" {
+		if strings.Contains(result.Text, key) {
+			return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+		}
+		for _, word := range response.Words {
+			if strings.Contains(word.Word, key) {
+				return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+			}
+		}
+	}
 	source := diarization.Transcript{Text: strings.TrimSpace(result.Text)}
 	if profile == modelprofile.Nemotron35 {
 		source.Text, _ = modelprofile.StripNemotronLanguageTag(source.Text)
 	}
 	for _, word := range response.Words {
-		if key != "" && strings.Contains(word.Word, key) {
-			return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
-		}
 		span, err := word.span()
 		if err != nil || word.Speaker < 0 || word.Speaker > 8 || strings.TrimSpace(word.Word) == "" {
-			return TranscriptionResult{}, invalidSpeakerResponse()
+			return result, nil
 		}
 		u := diarization.Unit{Text: word.Word, Timing: span}
 		if word.Speaker > 0 {
@@ -173,10 +192,9 @@ func readSpeakerTranscript(ctx context.Context, r io.Reader, profile modelprofil
 	}
 	grouped, err := diarization.Group(source)
 	if err != nil {
-		if errors.Is(err, diarization.ErrTextMismatch) {
-			return result, nil
-		}
-		return TranscriptionResult{}, invalidSpeakerResponse()
+		// Invalid timing or a mismatch with the source invalidates labels
+		// only. The bounded, credential-checked text is still authoritative.
+		return result, nil
 	}
 	if len(grouped.Speakers) > 0 {
 		result.Diarization = &grouped

@@ -121,6 +121,12 @@ func TestSpeakerResponseBoundsAndRecovery(t *testing.T) {
 	for _, payload := range []string{
 		`{"text":"hello"}`, `{"text":"hello","words":[]}`, `{"text":"hello","words":[{"word":"hello"}]}`,
 		`{"text":"hello","words":[{"word":"different","speaker":1}]}`,
+		`{"text":"hello","words":null}`,
+		`{"text":"hello","words":[{"word":"hello","start":1}]}`,
+		`{"text":"hello","words":[{"word":"hello","speaker":-1}]}`,
+		`{"text":"hello","words":[{"word":"hello","speaker":9}]}`,
+		`{"text":"hello","words":[{"word":"hello","speaker":"unknown"}]}`,
+		`{"text":"hello","words":[{"word":"hello","start":2,"end":1}]}`,
 	} {
 		result, err := readSpeakerTranscript(t.Context(), strings.NewReader(payload), modelprofile.Nemotron35, "")
 		if err != nil || result.Text != "hello" || result.Diarization != nil {
@@ -128,9 +134,10 @@ func TestSpeakerResponseBoundsAndRecovery(t *testing.T) {
 		}
 	}
 	for _, payload := range []string{
-		`{"text":"a","words":[{"word":"a","start":1}]}`,
-		`{"text":"a","words":[{"word":"a","speaker":-1}]}`,
-		`{"text":"a","words":[{"word":"a","start":2,"end":1}]}`,
+		`{"text":"a","words":[`,
+		`{"text":"fixture-token","words":null}`,
+		`{"text":"a","words":[{"word":"a","start":1},{"word":"fixture-token"}]}`,
+		`{"text":"a","words":[{"speaker":"invalid","word":"fixture-token"}]}`,
 		`{"text":"a","words":[{"word":"fixture-token","speaker":1}]}`,
 		`{"text":"a","words":[{"word":"a","speaker":2,"speaker":3}]}`,
 		`{"text":"a","words":[` + strings.Repeat("{},", diarization.MaxUnits) + `{}]}`,
@@ -139,6 +146,25 @@ func TestSpeakerResponseBoundsAndRecovery(t *testing.T) {
 		r, err := readSpeakerTranscript(t.Context(), strings.NewReader(payload), modelprofile.ParakeetTDT, "fixture-token")
 		if err == nil || r.Diarization != nil || strings.Contains(err.Error(), "fixture-token") {
 			t.Fatal("unsafe response accepted", err)
+		}
+	}
+}
+
+func TestSpeakerRejectionGuidance(t *testing.T) {
+	for _, status := range []int{400, 401, 403, 413, 422, 429, 500} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.Copy(io.Discard, r.Body)
+			http.Error(w, "private peer response", status)
+		}))
+		_, err := New().TranscribeFile(t.Context(), FileTranscriptionRequest{
+			Endpoint: Endpoint{AllowInsecureHTTP: true, BaseURL: s.URL}, CompatibilityProfile: compatibility.NeMoSpeechV1,
+			ModelProfile: modelprofile.Nemotron35, Diarization: true, Size: 3, Reader: strings.NewReader("wav"),
+		})
+		s.Close()
+		failure, ok := errors.AsType[*Error](err)
+		if !ok || failure.Status != status || strings.Contains(failure.Message, "private") ||
+			strings.Contains(failure.Message, "speaker model") != (status == 400 || status == 422) {
+			t.Errorf("status %d: %v", status, err)
 		}
 	}
 }

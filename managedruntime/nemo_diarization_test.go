@@ -73,8 +73,10 @@ func TestManagedSpeakerCompanion(t *testing.T) {
 	if err != nil || !asr.Contract.Behavior.Capabilities.FileDiarization {
 		t.Fatal("ASR companion unavailable", err)
 	}
-	if _, err = m.ResolveFor(i, compatibility.Diarization); err == nil {
-		t.Fatal("invented standalone service")
+	activity, err := m.ResolveFor(i, compatibility.Diarization)
+	if err != nil || activity.Model != "diarization" || activity.CatalogModel != "sortformer" ||
+		activity.Generation != asr.Generation || activity.BaseURL != asr.BaseURL {
+		t.Fatal("shared standalone diarizer unavailable", err)
 	}
 	if _, err = m.ResolveFor(i, compatibility.Speech); err != nil {
 		t.Fatal(err)
@@ -100,11 +102,24 @@ func TestCompanionReadiness(t *testing.T) {
 	if _, _, err := nemoModelIdentities([]nemoLoadedModel{row}, false, false); err != nil {
 		t.Fatal(err)
 	}
+	companion := nemoLoadedModel{ID: "diarization", Capability: "diarization"}
 	for _, flags := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
 		row.SpeakerDiarization, row.WordTimestamps = flags[0], flags[1]
-		_, _, err := nemoModelIdentities([]nemoLoadedModel{row}, false, true)
+		_, _, err := nemoModelIdentities([]nemoLoadedModel{companion, row}, false, true)
 		if (err == nil) != (flags[0] && flags[1]) {
 			t.Fatalf("readiness for %v: %v", flags, err)
 		}
+	}
+	for _, inventory := range [][]nemoLoadedModel{
+		{row}, {row, companion, companion}, {companion, companion},
+		{row, {ID: "other", Capability: "diarization"}},
+		{{ID: "diarization", Capability: "transcription", SpeakerDiarization: true, WordTimestamps: true}, companion},
+	} {
+		if _, _, err := nemoModelIdentities(inventory, false, true); err == nil {
+			t.Fatalf("invalid companion inventory accepted: %v", inventory)
+		}
+	}
+	if _, _, err := nemoModelIdentities([]nemoLoadedModel{row, companion}, false, false); err == nil {
+		t.Fatal("unsolicited diarizer accepted")
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 )
 
+const nemoDiarizationID = "diarization"
+
 type nemoLoadedModel struct {
 	ID, Capability     string
 	SpeakerDiarization bool `json:"speaker_diarization"`
@@ -18,11 +20,15 @@ func nemoModelIdentities(models []nemoLoadedModel, speech, diarization bool) (st
 	if speech {
 		want++
 	}
+	if diarization {
+		want++
+	}
 	invalid := errors.New("Managed speech returned an unexpected model identity.")
 	if len(models) != want {
 		return "", "", invalid
 	}
 	var asr, tts string
+	var companion bool
 	for _, model := range models {
 		if strings.TrimSpace(model.ID) == "" || len(model.ID) > 512 || !utf8.ValidString(model.ID) || strings.IndexFunc(model.ID, unicode.IsControl) >= 0 {
 			return "", "", invalid
@@ -38,11 +44,17 @@ func nemoModelIdentities(models []nemoLoadedModel, speech, diarization bool) (st
 				return "", "", invalid
 			}
 			tts = model.ID
+		case "diarization":
+			if !diarization || companion || model.ID != nemoDiarizationID {
+				return "", "", invalid
+			}
+			companion = true
 		default:
 			return "", "", invalid
 		}
 	}
-	if asr == "" || (speech && tts == "") || (tts != "" && asr == tts) {
+	if asr == "" || (speech && tts == "") || asr == tts ||
+		companion != diarization || (companion && (asr == nemoDiarizationID || tts == nemoDiarizationID)) {
 		return "", "", invalid
 	}
 	return asr, tts, nil

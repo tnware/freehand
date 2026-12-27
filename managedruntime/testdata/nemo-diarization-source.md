@@ -12,7 +12,10 @@ a completed JSON object with `segments`.
 attaches `--diar-model` to ordinary ASR. Managed startup passes only a verified
 file path, and checks `speaker_diarization` and `word_timestamps` on the
 [transcription inventory entry](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/server/http/http_server.cpp#L553-L595).
-A separate standalone diarization entry is not expected for this setup.
+The [engine registry](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/src/core/engine_registry.cpp#L67-L73)
+shares the ASR companion with the standalone route. Readiness also requires
+exactly one additional inventory entry with ID and capability both set to
+`diarization` when the companion is selected.
 
 The [v0.4.0 index](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/models/index.json#L154-L167)
 pins NVIDIA's [Streaming Sortformer four-speaker v2](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2)

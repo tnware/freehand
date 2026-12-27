@@ -190,6 +190,8 @@ func (c *Client) uploadFile(
 		message := "transcription request failed"
 		if form.standalone {
 			message = "speaker activity request failed"
+		} else if form.diarization && (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity) {
+			message = "the server rejected the speaker request. Check that a speaker model is loaded or turn off speaker labels"
 		}
 		if resp.StatusCode == http.StatusRequestEntityTooLarge {
 			message = "audio file exceeds the server upload limit"

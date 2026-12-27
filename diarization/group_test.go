@@ -40,6 +40,18 @@ func ExampleAlign() {
 	// [00:02] Jo: Yes?
 }
 
+func TestGroupUntimedWordsKeepKnownSpeakerAndMeasuredRange(t *testing.T) {
+	words := []d.Unit{{Text: "I"}, timed("paid", .2, .6), {Text: "$20"}, timed("for", .7, 1), {Text: "it"}, timed("Later", 3, 4)}
+	for i := range words {
+		words[i].SpeakerID = "a"
+	}
+	r, err := d.Group(d.Transcript{Text: "I paid $20 for it. Later.", Words: words})
+	if err != nil || len(r.Turns) != 2 || r.Turns[0].Text != "I paid $20 for it." ||
+		r.Turns[0].Timing == nil || *r.Turns[0].Timing != (d.Span{Start: .2, End: 1}) || r.Words[2].Timing != nil {
+		t.Fatalf("unexpected grouping: %+v, %v", r.Turns, err)
+	}
+}
+
 func TestAlignAmbiguousOverlappingAndMissingActivity(t *testing.T) {
 	source := d.Transcript{RecordingID: "one", Text: "One two three four five six", Words: []d.Unit{
 		timed("One", 0, 1), timed("two", 1, 2), timed("three", 2, 3), timed("four", 3, 4), {Text: "five"},

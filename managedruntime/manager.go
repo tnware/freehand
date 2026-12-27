@@ -243,9 +243,7 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		if i != expected {
 			return ResolvedEndpoint{}, ErrNotReady
 		}
-		// NeMo attaches the companion to ASR. It does not start a
-		// standalone segmentation service alongside the recognizer.
-		if role == compatibility.Diarization {
+		if role == compatibility.Diarization && i.DiarizationModel == "" {
 			return ResolvedEndpoint{}, ErrNotReady
 		}
 		catalogModel := i.ModelForRole(role)
@@ -265,6 +263,12 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		}
 		model := ep.Model
 		switch {
+		case role == compatibility.Diarization:
+			// NeMo advertises the shared ASR companion under this verified ID.
+			if i.Provider != NeMoSpeechCPP || !ep.FileDiarization {
+				return ResolvedEndpoint{}, ErrNotReady
+			}
+			model = nemoDiarizationID
 		case i.Provider == NeMoSpeechCPP && role == compatibility.Speech:
 			model = ep.SpeechModel
 		case i.CleanupModel != "" && role == compatibility.PostProcessing:
