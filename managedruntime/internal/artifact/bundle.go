@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +104,7 @@ func Recover(root string) error {
 
 // Install verifies a fresh stage before replacing the current runtime. The
 // caller must hold exclusive admission to a stopped runtime for the entire call.
-func Install(ctx context.Context, root string, b Bundle, client *http.Client, progress func(float64)) error {
+func Install(ctx context.Context, root string, b Bundle, open Source, progress func(float64)) error {
 	if len(b.Archives) == 0 {
 		return ErrIntegrity
 	}
@@ -137,7 +136,7 @@ func Install(ctx context.Context, root string, b Bundle, client *http.Client, pr
 			}
 		}
 		archive := filepath.Join(stage, bundleArchive(i))
-		if err := downloadRuntimeArchive(ctx, archive, a, client, report); err != nil {
+		if err := downloadRuntimeArchive(ctx, archive, a, open, report); err != nil {
 			return err
 		}
 		if err := extractArchive(ctx, archive, stage); err != nil {

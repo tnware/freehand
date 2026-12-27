@@ -3,7 +3,6 @@ package managedruntime
 import (
 	"context"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -18,11 +17,11 @@ import (
 // Shared acquisition and process boundary for the two pinned GGML recipes.
 // NeMo keeps its own CLI model manager and automatic accelerator policy.
 type ggmlAdapter struct {
-	root           string
-	downloadClient *http.Client
-	recipe         ggmlProvider
-	launch         func(context.Context, string, []string, string, []string) (processHandle, error)
-	listenerOwner  func(int, int) (bool, error)
+	root          string
+	source        artifact.Source
+	recipe        ggmlProvider
+	launch        func(context.Context, string, []string, string, []string) (processHandle, error)
+	listenerOwner func(int, int) (bool, error)
 }
 
 func (a *ggmlAdapter) executable() string {
@@ -94,12 +93,7 @@ func (a *ggmlAdapter) InstallBackend(ctx context.Context, backend string, progre
 			return "", err
 		}
 	}
-	client := releaseClient()
-	defer client.CloseIdleConnections()
-	if a.downloadClient != nil {
-		client = a.downloadClient
-	}
-	if err := artifact.Install(ctx, a.root, b, client, progress); err != nil {
+	if err := installBundle(ctx, a.root, b, a.source, progress); err != nil {
 		return "", err
 	}
 	return backend, nil
@@ -129,73 +123,13 @@ func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	if err := a.installed(ctx); err != nil {
 		return err
 	}
-	client := modelClient()
-	defer client.CloseIdleConnections()
-	return acquireModel(ctx, a.root, s, client, progress)
-}
-func acquireModel(ctx context.Context, root string, s modelSpec, client *http.Client, progress func(AcquisitionProgress)) error {
-	report := acquisitionReporter{emit: progress}
-	report.update(AcquisitionProgress{Phase: "preparing"})
-	if err := artifact.CheckRoot(root); err != nil {
-		return err
+	open := a.source
+	if open == nil {
+		client := modelClient()
+		defer client.CloseIdleConnections()
+		open = artifact.HTTPSource(client)
 	}
-	if err := artifact.VerifyFile(ctx, s.path(root), s.size, s.sha256); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(s.directory(root), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(s.directory(root), ".download-")
-	if err != nil {
-		return err
-	}
-	stage := f.Name()
-	defer os.Remove(stage)
-	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
-	defer cancel()
-	req, err := http.NewRequestWithContext(bounded, http.MethodGet, "https://huggingface.co/"+s.repo+"/resolve/"+s.revision+"/"+s.filename, nil)
-	if err != nil {
-		f.Close()
-		return err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		f.Close()
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > 0 && res.ContentLength != s.size {
-		f.Close()
-		return artifact.ErrIntegrity
-	}
-	report.update(AcquisitionProgress{Phase: "downloading", TotalBytes: s.size})
-	n, err := io.Copy(&acquisitionWriter{Writer: f, report: &report, total: s.size}, io.LimitReader(artifact.ContextReader{Context: bounded, Reader: res.Body}, s.size+1))
-	ce := f.Close()
-	if err != nil {
-		return err
-	}
-	if ce != nil {
-		return ce
-	}
-	if n != s.size {
-		return artifact.ErrIntegrity
-	}
-	report.update(AcquisitionProgress{Phase: "verifying", Bytes: n, TotalBytes: s.size})
-	if err = artifact.VerifyFile(bounded, stage, s.size, s.sha256); err != nil {
-		return err
-	}
-	if err = artifact.CheckRoot(root); err != nil {
-		return err
-	}
-	if err = bounded.Err(); err != nil {
-		return err
-	}
-	return os.Rename(stage, s.path(root))
+	return acquireModel(ctx, a.root, s, open, progress)
 }
 func (a *ggmlAdapter) RemoveModel(ctx context.Context, id string) error {
 	s, ok := a.recipe.specs[id]

@@ -90,7 +90,7 @@ func TestWaitOperationTerminalErrors(t *testing.T) {
 	if err := m.Start(req); err != nil {
 		t.Fatal(err)
 	}
-	if op, err := m.WaitOperation(ctx, i.ID, 0); !errors.Is(err, ErrOperationFailed) || op.Outcome != OutcomeFailed || op.Error == "" {
+	if op, err := m.WaitOperation(ctx, i.ID, 0); !errors.Is(err, ErrOperationFailed) || !errors.Is(err, ErrNotInstalled) || op.Outcome != OutcomeFailed || op.Error == "" {
 		t.Fatalf("failed %+v: %v", op, err)
 	}
 	if err := m.DownloadModel(ModelRequest{InstanceID: i.ID, Model: i.Model}); err != nil {

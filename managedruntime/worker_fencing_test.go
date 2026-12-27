@@ -22,7 +22,7 @@ func TestCancelledStartRemainsOwnedUntilChildExits(t *testing.T) {
 	defer cancel()
 	child := &fakeProcess{done: make(chan struct{}), closeJob: func() {}}
 	defer close(child.done)
-	w := newWorker(t.TempDir(), nemoProvider{}, workerConfig{Enabled: true, Model: "nemotron-3.5"}, nil, nil)
+	w := newWorker(t.TempDir(), nemoProvider{}, workerConfig{Enabled: true, Model: "nemotron-3.5"}, nil, nil, nil)
 	w.status.Models = []Model{{ID: "nemotron-3.5", Installed: true}}
 	w.adapter = &cancelledStartAdapter{child: child, cancel: cancel}
 	if err := w.startProcess(ctx); err == nil {
@@ -35,7 +35,7 @@ func TestCancelledStartRemainsOwnedUntilChildExits(t *testing.T) {
 }
 
 func TestResolveRejectsExitedProcessBeforeMonitorPublishes(t *testing.T) {
-	w := newWorker(t.TempDir(), nemoProvider{}, workerConfig{Enabled: true, Model: "nemotron-3.5"}, nil, nil)
+	w := newWorker(t.TempDir(), nemoProvider{}, workerConfig{Enabled: true, Model: "nemotron-3.5"}, nil, nil, nil)
 	w.status.Supported = true
 	w.status.State = "running"
 	w.endpoint = runtimeEndpoint{Enabled: true, BaseURL: "http://127.0.0.1:12345/v1", Model: "advertised"}

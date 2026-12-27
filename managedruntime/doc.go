@@ -18,6 +18,13 @@
 // during shutdown. Close cancels all owned processes and waits up to eight
 // seconds in total.
 //
+// A single-controller host can use a fixed [Instance] with AutoStart enabled,
+// call Initialize, then [Manager.WaitReady] for the installed selection.
+// SaveInstances, Changed and CheckIdle are optional. Give the manager exclusive
+// access to its installation directories until shutdown completes. This also
+// applies during inspection, which can recover an interrupted installation.
+// Managers do not coordinate across processes.
+//
 // # Setup and completion
 //
 // Initialization inspects each supported instance asynchronously. AutoStart
@@ -30,12 +37,21 @@
 // A nil error from an asynchronous method means the manager accepted the work.
 // Use [Manager.WaitOperation] for the result or observe the latest [Operation]
 // via [Manager.GetInstances] or the Changed callback in [ManagerOptions].
-// Callbacks must return promptly. Schedule waits, mutations, and shutdown
+// Status callbacks must return promptly. Schedule waits, mutations, and shutdown
 // outside the callback.
+//
+// To provision from a mirror or offline store, set ManagerOptions.OpenArtifact.
+// It supplies the exact files requested by [ArtifactRequest]. The manager
+// verifies each file and never switches to another source on failure.
+//
+// Use errors.Is on wait errors to distinguish [ErrOperationFailed] and its
+// cause, such as [ErrIntegrity], [ErrDownload], [ErrNotInstalled] or
+// [ErrSupervisorRequired]. Keep unwrapped errors out of logs and UI.
 //
 // # Using a running server
 //
-// Coordinate active requests with the CheckIdle callback in [ManagerOptions].
+// If another controller can change the runtime during active requests,
+// coordinate them with the CheckIdle callback in [ManagerOptions].
 // Once the host admits a request, call [Manager.ResolveFor] with the captured
 // instance and role. [Manager.WaitReady] also waits for the current operation.
 // Use the returned model, URL, and contract together. Never forward a remote

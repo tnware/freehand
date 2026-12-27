@@ -25,7 +25,7 @@ func TestRuntimeBundleSwitchPreservesCacheAndRejectsFailedReplacement(t *testing
 	}
 	cpu := Bundle{Archives: []Asset{pin("cpu", "/cpu")}, Executable: "server.exe"}
 	gpu := Bundle{Archives: []Asset{pin("cuda", "/gpu"), pin("cuda", "/dll")}, Executable: "server.exe", Required: []string{"ggml-cuda.dll", "cudart.dll"}}
-	if err := Install(t.Context(), root, cpu, srv.Client(), nil); err != nil {
+	if err := Install(t.Context(), root, cpu, HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
 	cache := filepath.Join(root, "models", "keep.gguf")
@@ -50,17 +50,17 @@ func TestRuntimeBundleSwitchPreservesCacheAndRejectsFailedReplacement(t *testing
 		}
 	}
 	payloads["/dll"] = []byte("corrupt")
-	if err := Install(t.Context(), root, gpu, srv.Client(), nil); err == nil {
+	if err := Install(t.Context(), root, gpu, HTTPSource(srv.Client()), nil); err == nil {
 		t.Fatal("accepted corrupt companion")
 	}
 	check(cpu, "cpu")
 	payloads["/dll"] = dllBytes
 	ctx, cancel := context.WithCancel(t.Context())
-	if err := Install(ctx, root, gpu, srv.Client(), func(float64) { cancel() }); err == nil {
+	if err := Install(ctx, root, gpu, HTTPSource(srv.Client()), func(float64) { cancel() }); err == nil {
 		t.Fatal("accepted cancelled switch")
 	}
 	check(cpu, "cpu")
-	if err := Install(t.Context(), root, gpu, srv.Client(), nil); err != nil {
+	if err := Install(t.Context(), root, gpu, HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
 	check(gpu, "cuda")
@@ -80,7 +80,7 @@ func TestRuntimeBundleSwitchPreservesCacheAndRejectsFailedReplacement(t *testing
 	if err := Verify(t.Context(), filepath.Join(root, "runtime"), gpu); err == nil {
 		t.Fatal("accepted changed companion DLL")
 	}
-	if err := Install(t.Context(), root, cpu, srv.Client(), nil); err != nil {
+	if err := Install(t.Context(), root, cpu, HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
 	check(cpu, "cpu")

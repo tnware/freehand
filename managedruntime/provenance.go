@@ -9,7 +9,24 @@ import (
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
-// ModelAcquisitionMethod identifies which component fetches a model's files.
+// ArtifactRequest describes a single required file. SHA256 is the lowercase
+// hex digest and SizeBytes is exact. URL is empty for NeMo models, including
+// Magpie's individually pinned tokenizer files. Filename is a hint, not a
+// unique identifier. Prefer the digest for cache lookups.
+//
+// ManagerOptions.OpenArtifact must return a fresh stream or an error. The
+// manager closes successful streams and verifies all bytes before use. The
+// callback and its reads must honor cancellation and may run concurrently
+// across instances. The host owns credentials, redirects and transport policy.
+// The manager gives a runtime bundle one shared deadline of ten minutes times
+// its archive count, including extraction and verification. A model gets 45
+// minutes including its companions. The host may impose shorter limits.
+type ArtifactRequest struct {
+	Filename, URL, SHA256 string
+	SizeBytes             int64
+}
+
+// ModelAcquisitionMethod identifies the default source when OpenArtifact is nil.
 type ModelAcquisitionMethod string
 
 const (
@@ -19,7 +36,7 @@ const (
 	NeMoModelManager ModelAcquisitionMethod = "nemo_model_manager"
 )
 
-// ModelSource discloses acquisition ownership and the pins Freehand verifies.
+// ModelSource discloses default acquisition ownership and the pins Freehand verifies.
 // For NeMo, Repository is the model manager's logical repo identity and the
 // pins originate in the release model index, not CLI list output. That index
 // does not establish a Hugging Face publisher or direct download URL here;

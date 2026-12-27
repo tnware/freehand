@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
 // This boundary adapter exercises the real HTTP acquisition and worker events;
@@ -22,7 +24,7 @@ type streamingAcquisitionAdapter struct {
 }
 
 func (a *streamingAcquisitionAdapter) Pull(ctx context.Context, id string, progress func(AcquisitionProgress)) error {
-	err := acquireModel(ctx, a.root, a.spec, a.client, progress)
+	err := acquireModel(ctx, a.root, a.spec, artifact.HTTPSource(a.client), progress)
 	a.downloaded = err == nil
 	return err
 }

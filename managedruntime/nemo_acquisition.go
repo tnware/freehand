@@ -1,11 +1,47 @@
 package managedruntime
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
+
+// A host source supplies the actual pinned executable inputs. Magpie's
+// tokenizer members are verified individually, without unpacking an arbitrary
+// host archive or calling the network-capable model pull command.
+func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source, report *acquisitionReporter) error {
+	type file struct {
+		dest string
+		pin  artifact.Request
+	}
+	var files []file
+	var total, completed int64
+	add := func(dest, digest string, size int64) {
+		files = append(files, file{dest, artifact.Request{Filename: filepath.Base(dest), SHA256: digest, SizeBytes: size}})
+		total += size
+	}
+	model := modelSpecs[id]
+	add(model.path(root), model.sha256, model.size)
+	if id == "magpie-tts" {
+		add(nemoCodecSpec.path(root), nemoCodecSpec.sha256, nemoCodecSpec.size)
+		for _, member := range nemoTokenizerMembers {
+			add(filepath.Join(nemoTokenizerDirectory(root), member.name), member.sha256, member.size)
+		}
+	}
+	for _, f := range files {
+		part := acquisitionReporter{emit: func(p AcquisitionProgress) {
+			report.update(AcquisitionProgress{Phase: "downloading", Bytes: completed + p.Bytes, TotalBytes: total})
+		}}
+		if err := acquireFile(ctx, root, f.dest, f.pin, open, &part); err != nil {
+			return err
+		}
+		completed += f.pin.SizeBytes
+	}
+	report.update(AcquisitionProgress{Phase: "verifying", Bytes: total, TotalBytes: total})
+	return verifyNeMoModel(ctx, root, id)
+}
 
 // NeMo v0.1.0 (4f9676226f667d14608487df744f375db87127f8),
 // app/model_store.cpp:716-722 suppresses curl progress for --json AND for

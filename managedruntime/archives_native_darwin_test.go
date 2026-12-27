@@ -57,7 +57,7 @@ func TestDarwinOfficialRuntimeArchives(t *testing.T) {
 				bundle.Archives[i].URL = srv.URL
 			}
 			root := t.TempDir()
-			if err := artifact.Install(t.Context(), root, bundle, http.DefaultClient, nil); err != nil {
+			if err := artifact.Install(t.Context(), root, bundle, artifact.HTTPSource(http.DefaultClient), nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := artifact.Verify(t.Context(), filepath.Join(root, "runtime"), bundle); err != nil {

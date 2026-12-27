@@ -26,6 +26,7 @@ var (
 type operationCompletion struct {
 	done   chan struct{}
 	result Operation
+	cause  error
 }
 
 // WaitOperation waits for one admitted operation, including the initial
@@ -34,7 +35,11 @@ type operationCompletion struct {
 // [ErrOperationSuperseded]. Pass zero to capture the latest operation only
 // when the host serializes changes.
 //
-// A failed operation returns its terminal record and [ErrOperationFailed].
+// A failed operation returns its terminal record and an error matching
+// [ErrOperationFailed] and the underlying cause via errors.Is. The error text
+// is safe to display. Unwrapped causes may contain paths or other private data.
+// Check ErrOperationFailed before context errors. A source may time out or
+// cancel its own transfer while the operation and wait contexts remain live.
 // A canceled operation returns its record and [context.Canceled] while its
 // owner remains active. Canceling ctx stops only the wait. Use [Manager.Cancel]
 // to stop the underlying work. Do not block a Changed callback on a wait.
@@ -80,7 +85,7 @@ func (m *Manager) WaitOperation(ctx context.Context, instanceID string, operatio
 		case OutcomeCancelled:
 			return op, context.Canceled
 		default:
-			return op, ErrOperationFailed
+			return op, &hostError{ErrOperationFailed.Error(), errors.Join(ErrOperationFailed, completion.cause)}
 		}
 	}
 }
@@ -91,9 +96,8 @@ func (m *Manager) WaitOperation(ctx context.Context, instanceID string, operatio
 // same lifetime and request admission rules as one from [Manager.ResolveFor].
 //
 // WaitReady returns [ErrNotReady] if inspection finished without starting the
-// instance. A change being admitted elsewhere in the manager can also cause a
-// brief ErrNotReady, so hosts with concurrent controllers should check status
-// and try again.
+// instance. An inventory transaction or a new operation on this instance can
+// also cause a brief ErrNotReady.
 func (m *Manager) WaitReady(ctx context.Context, expected Instance, role compatibility.Role) (ResolvedEndpoint, error) {
 	if _, err := m.WaitOperation(ctx, expected.ID, 0); err != nil {
 		return ResolvedEndpoint{}, err

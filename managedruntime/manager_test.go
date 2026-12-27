@@ -1,13 +1,86 @@
 package managedruntime
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"go.tnw.sh/freehand/compatibility"
 )
+
+func TestIndependentAdmissionDuringIdleCheck(t *testing.T) {
+	a := Instance{ID: "a", Name: "A", Provider: NeMoSpeechCPP, Model: "nemotron-3.5", AutoStart: true}
+	b := Instance{ID: "b", Name: "B", Provider: registerTestProvider(t), Model: a.Model, AutoStart: true}
+	entered, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	guard := sync.OnceFunc(func() { close(entered); <-resume })
+	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{a, b},
+		CheckIdle: func() error { guard(); return nil },
+	})
+	defer m.Close()
+	defer release()
+	for _, w := range m.workers {
+		w.status.Supported = true
+		w.adapter = &workerAdapter{installed: true, downloaded: true}
+	}
+	if err := m.Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []Instance{a, b} {
+		if _, err := m.WaitReady(t.Context(), i, compatibility.Transcription); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- m.Stop(InstanceRequest{InstanceID: b.ID}) }()
+	awaitConcurrency(t, entered)
+	if _, err := m.ResolveFor(a, compatibility.Transcription); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ResolveFor(b, compatibility.Transcription); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("B escaped its guard: %v", err)
+	}
+	if err := m.Cancel(InstanceRequest{InstanceID: b.ID}); !errors.Is(err, ErrBusy) {
+		t.Fatalf("same instance admission: %v", err)
+	}
+	if err := m.SetInstance(a); !errors.Is(err, ErrBusy) {
+		t.Fatalf("inventory admission: %v", err)
+	}
+	gate := &gatedInspection{entered: make(chan struct{}), resume: make(chan struct{})}
+	m.workers[a.ID].adapter = gate
+	if err := m.RefreshCatalog(InstanceRequest{InstanceID: a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	awaitConcurrency(t, gate.entered)
+	if err := m.Cancel(InstanceRequest{InstanceID: a.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.WaitOperation(t.Context(), a.ID, 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("independent cancel: %v", err)
+	}
+	if _, err := m.ResolveFor(a, compatibility.Transcription); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.WaitOperation(t.Context(), b.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	r, err := ReserveInstances(m, []Instance{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Finish(false)
+	if _, err := m.ResolveFor(a, compatibility.Transcription); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("inventory fence: %v", err)
+	}
+}
 
 func waitInstance(t *testing.T, m *Manager, id, state string) InstanceStatus {
 	t.Helper()

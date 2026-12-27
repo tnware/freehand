@@ -1,8 +1,6 @@
 package managedruntime
 
-import (
-	"errors"
-)
+import "errors"
 
 func (m *Manager) admitLocked() error {
 	if m.closed {
@@ -28,10 +26,18 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 		m.mu.Unlock()
 		return errors.New("Choose an existing managed runtime instance.")
 	}
-	m.busy = true
+	if m.admitting[id] {
+		m.mu.Unlock()
+		return ErrBusy
+	}
+	// Fence this instance until the worker takes ownership. Inventory changes
+	// must observe the reservation even before the worker sets its busy flag.
+	m.admitting[id] = true
 	m.mu.Unlock()
 	err := f(w)
-	m.finish(nil, false)
+	m.mu.Lock()
+	delete(m.admitting, id)
+	m.mu.Unlock()
 	return err
 }
 

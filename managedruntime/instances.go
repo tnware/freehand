@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 	"go.tnw.sh/freehand/modelprofile"
 )
 
@@ -81,7 +82,7 @@ type ProviderDescriptor struct {
 type provider interface {
 	descriptor() ProviderDescriptor
 	qualify(string, compatibility.Role) (Contract, error)
-	newAdapter(string) runtimeAdapter
+	newAdapter(string, artifact.Source) runtimeAdapter
 }
 
 var providers = map[ProviderID]provider{NeMoSpeechCPP: nemoProvider{}, LlamaCPP: llamaProvider, WhisperCPP: whisperProvider}

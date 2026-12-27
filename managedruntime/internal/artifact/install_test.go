@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -135,6 +136,8 @@ func TestRuntimeInstallRejectsUnverifiedDownloads(t *testing.T) {
 					root := t.TempDir()
 					if err := install(ctx, root, a, srv.Client(), progress); err == nil {
 						t.Fatal("accepted unverified download")
+					} else if failure == "status" && !errors.Is(err, ErrDownload) {
+						t.Fatalf("wrong HTTP error: %v", err)
 					}
 					entries, err := os.ReadDir(root)
 					if err != nil {
@@ -150,5 +153,5 @@ func TestRuntimeInstallRejectsUnverifiedDownloads(t *testing.T) {
 }
 
 func installTestAsset(ctx context.Context, root string, a Asset, client *http.Client, progress func(float64)) error {
-	return Install(ctx, root, Bundle{Archives: []Asset{a}, Executable: "bin/nemo-speech.exe"}, client, progress)
+	return Install(ctx, root, Bundle{Archives: []Asset{a}, Executable: "bin/nemo-speech.exe"}, HTTPSource(client), progress)
 }

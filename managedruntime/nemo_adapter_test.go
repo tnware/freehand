@@ -98,7 +98,7 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 			delete(platformRecipes, key)
 		}
 	})
-	if err := artifact.Install(ctx, root, recipe.Bundle, srv.Client(), nil); err != nil {
+	if err := artifact.Install(ctx, root, recipe.Bundle, artifact.HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
 	catalog, err := os.ReadFile("testdata/catalog-v0.1.0.json")

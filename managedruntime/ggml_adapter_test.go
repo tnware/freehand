@@ -40,7 +40,7 @@ func WithGGMLEndpointFixture(t *testing.T, id ProviderID, handler http.Handler, 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(data) }))
 	defer srv.Close()
 	g.release = artifact.Asset{Backend: "cpu", URL: srv.URL, SHA256: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data))}
-	if err := artifact.Install(t.Context(), root, artifact.Bundle{Archives: []artifact.Asset{g.release}, Executable: g.Executable}, srv.Client(), nil); err != nil {
+	if err := artifact.Install(t.Context(), root, artifact.Bundle{Archives: []artifact.Asset{g.release}, Executable: g.Executable}, artifact.HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(s.directory(root), 0700); err != nil {
@@ -49,7 +49,7 @@ func WithGGMLEndpointFixture(t *testing.T, id ProviderID, handler http.Handler, 
 	if err := os.WriteFile(s.path(root), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	a := g.newAdapter(root).(*ggmlAdapter)
+	a := g.newAdapter(root, nil).(*ggmlAdapter)
 	a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {
 		if exe != filepath.Join(root, "runtime", filepath.FromSlash(g.Executable)) || dir != filepath.Dir(exe) {
 			t.Fatal("unowned executable")
@@ -119,7 +119,7 @@ func TestGGMLReadinessRejectsForeignDeadAndWrongAlias(t *testing.T) {
 				w.Write([]byte(`{"data":[{"id":"wrong"}]}`))
 			}
 		}))
-		a := g.newAdapter(t.TempDir()).(*ggmlAdapter)
+		a := g.newAdapter(t.TempDir(), nil).(*ggmlAdapter)
 		p := &fakeProcess{done: make(chan struct{}), pid: 123}
 		for _, owned := range []bool{false, true} {
 			if owned && g.id == WhisperCPP {
@@ -151,7 +151,7 @@ func TestGGMLDownloadIntegrityCancellationAndSiblingRemoval(t *testing.T) {
 	defer srv.Close()
 	client := srv.Client()
 	client.Transport = ggmlRewriteTransport{srv.URL, client.Transport}
-	if err := acquireModel(t.Context(), root, s, client, nil); err == nil {
+	if err := acquireModel(t.Context(), root, s, artifact.HTTPSource(client), nil); err == nil {
 		t.Fatal("published corrupt download")
 	}
 	entries, _ := os.ReadDir(s.directory(root))
@@ -161,17 +161,17 @@ func TestGGMLDownloadIntegrityCancellationAndSiblingRemoval(t *testing.T) {
 	body = "fixture"
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := acquireModel(ctx, root, s, client, nil); err == nil {
+	if err := acquireModel(ctx, root, s, artifact.HTTPSource(client), nil); err == nil {
 		t.Fatal("ignored cancellation")
 	}
-	if err := acquireModel(t.Context(), root, s, client, nil); err != nil {
+	if err := acquireModel(t.Context(), root, s, artifact.HTTPSource(client), nil); err != nil {
 		t.Fatal(err)
 	}
 	sibling := filepath.Join(s.directory(root), g.specs["small"].filename)
 	if err := os.WriteFile(sibling, []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	a := g.newAdapter(root)
+	a := g.newAdapter(root, nil)
 	if err := a.RemoveModel(t.Context(), "base"); err != nil {
 		t.Fatal(err)
 	}

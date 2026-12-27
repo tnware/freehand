@@ -2,6 +2,8 @@
 
 freehand is one Go module. Public packages expose independently useful capabilities; private packages contain mechanics shared by their owners. The root package documents the module and performs no initialization.
 
+The desktop app is one consumer. A capability can belong here even if that app never imports it. Evaluate additions against concrete Go workflows, including standalone tools and services. A future in-process model runner could own loading, inference, cancellation and release in an optional package. Keep native build requirements out of portable clients and qualify each execution path independently.
+
 ## Dependency direction
 
 | Package | Owns | Allowed module dependencies |
@@ -16,8 +18,9 @@ freehand is one Go module. Public packages expose independently useful capabilit
 | `internal/httptransport` | Endpoint/header admission and redirect-denying HTTP client snapshots | None |
 | `managedruntime/internal/artifact` | Verified acquisition, safe archive extraction, atomic installation | None |
 | `managedruntime/internal/process` | Platform process ownership, listener checks, bounded output | None |
+| `cmd/freehand-transcribe` | Explicit local setup and batch file transcription | Public compatibility, inference and managedruntime packages |
 
-The contracts never import clients or runtime management. Clients never import runtime management, and runtime management does not select a client's workflow. Examples are composition roots and may combine packages. The root architecture tests check every production Go file, including files for other operating systems, as well as the independent resolved module graph.
+The contracts never import clients or runtime management. Clients never import runtime management, and runtime management does not select a client's workflow. Commands and examples compose packages. The root architecture tests check production imports across target operating systems and the independent resolved module graph.
 
 ## Files and state owners
 
@@ -28,7 +31,7 @@ Keep related methods in the same package when they share one mutable owner. Spli
 - Inference files separate operation orchestration from multipart upload and response decoding. Realtime files separate session ownership and handshake from the distinct NeMo/vLLM wire implementations.
 - Keep platform variants beside the capability they implement. Keep tests beside their owner; use the root suite only for module-wide boundaries.
 
-Do not add a public/plugin provider registry, universal execution interface, per-provider module, or exported internal state merely to accommodate a hypothetical backend. A new package should own a cohesive capability with a demonstrable independent consumer or a private mechanism whose dependency direction is clear.
+Do not add a public/plugin provider registry, universal execution interface, per-provider module, or exported internal state merely to accommodate a hypothetical backend. A new public package should own a cohesive capability that can be demonstrated in a working Go example or application. Private packages should have a clear owner and dependency direction.
 
 ## Public API ownership
 
@@ -37,6 +40,8 @@ Clients own reusable transport configuration. Request values capture endpoint, c
 A realtime session owns its frame consumer and completion signals. The host receives a narrow audio producer and receive-only notifications. The host stops capture before closing its producer. Partial text remains provisional until a protocol produces an authoritative final.
 
 Runtime snapshots are detached values, including nested model sources, companion files, contracts, and behavior metadata. Admission success means an operation was accepted. Snapshots and a per-operation completion channel carry the terminal result. A waiter captures the completion record under the worker mutex and releases the lock before blocking. A later operation cannot overwrite that waiter's result. Runtime callbacks may run on caller or background goroutines and must obey the documented reentrancy restrictions; hosts marshal presentation work onto their UI thread. Saved IDs, installation paths, and provenance values remain compatibility contracts even when private Go identifiers change.
+
+Runtime operations reserve their target instance during admission. An inventory transaction still excludes operations and endpoint resolution across the manager. A waiter's private completion record carries the cause of failure. Display strings, logs and snapshots use bounded messages. Host artifact sources supply bytes only. The provider still selects the files, exact sizes, digests, destination, extraction rules and execution policy.
 
 ## Host boundary
 

@@ -41,14 +41,14 @@ func TestGGMLPinnedCUDABundles(t *testing.T) {
 				}
 				g.cuda.Archives[i].URL = srv.URL + "/" + filename
 			}
-			a := g.newAdapter(t.TempDir()).(*ggmlAdapter)
-			a.downloadClient = srv.Client()
+			a := g.newAdapter(t.TempDir(), nil).(*ggmlAdapter)
+			a.source = artifact.HTTPSource(srv.Client())
 			backend, err := a.InstallBackend(t.Context(), "cuda", nil)
 			if err != nil || backend != "cuda" {
 				t.Fatalf("CUDA installation: %q %v", backend, err)
 			}
 			// Recreate the adapter to exercise the durable installation marker.
-			a = g.newAdapter(a.root).(*ggmlAdapter)
+			a = g.newAdapter(a.root, nil).(*ggmlAdapter)
 			backend, models, err := a.Inspect(t.Context())
 			if err != nil || backend != "cuda" {
 				t.Fatalf("reopen CUDA installation: %q %v", backend, err)

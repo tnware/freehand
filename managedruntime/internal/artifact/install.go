@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 )
 
@@ -20,6 +21,7 @@ type Asset struct {
 }
 
 var ErrIntegrity = errors.New("Runtime integrity verification failed. Remove and reinstall the runtime.")
+var ErrDownload = errors.New("artifact server rejected the download")
 
 // ContextReader stops synchronous file and response reads after cancellation.
 type ContextReader struct {
@@ -73,26 +75,52 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 	return n, e
 }
 
-// The caller owns a fresh staging directory and removes it on failure. Both
-// archives in a bundle share the same pinned download checks.
-func downloadRuntimeArchive(ctx context.Context, path string, a Asset, client *http.Client, progress func(float64)) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL, nil)
+// Request is immutable recipe metadata copied to a source for one transfer.
+type Request struct {
+	Filename, URL, SHA256 string
+	SizeBytes             int64
+}
+
+// Source hands ownership of a successful stream to the installer.
+type Source func(context.Context, Request) (io.ReadCloser, error)
+
+func HTTPSource(client *http.Client) Source {
+	return func(ctx context.Context, a Request) (io.ReadCloser, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL, nil)
+		if err != nil {
+			return nil, err
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			return nil, ErrDownload
+		}
+		if res.ContentLength > 0 && res.ContentLength != a.SizeBytes {
+			res.Body.Close()
+			return nil, ErrIntegrity
+		}
+		return res.Body, nil
+	}
+}
+
+// The caller owns a fresh staging directory and removes it on failure.
+func downloadRuntimeArchive(ctx context.Context, dest string, a Asset, open Source, progress func(float64)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	body, err := open(ctx, Request{Filename: path.Base(a.URL), URL: a.URL, SHA256: a.SHA256, SizeBytes: a.Size})
 	if err != nil {
 		return err
 	}
-	res, err := client.Do(req)
+	defer body.Close()
+	f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > 0 && res.ContentLength != a.Size {
-		return ErrIntegrity
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	n, err := io.Copy(&progressWriter{w: f, total: a.Size, changed: progress}, io.LimitReader(ContextReader{ctx, res.Body}, a.Size+1))
+	n, err := io.Copy(&progressWriter{w: f, total: a.Size, changed: progress}, io.LimitReader(ContextReader{ctx, body}, a.Size+1))
 	closeErr := f.Close()
 	if err != nil {
 		return err
@@ -103,7 +131,7 @@ func downloadRuntimeArchive(ctx context.Context, path string, a Asset, client *h
 	if n != a.Size {
 		return ErrIntegrity
 	}
-	return VerifyFile(ctx, path, a.Size, a.SHA256)
+	return VerifyFile(ctx, dest, a.Size, a.SHA256)
 }
 
 func extractArchive(ctx context.Context, archive, dest string) error {

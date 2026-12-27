@@ -98,7 +98,36 @@ func main() {
 
 This is a no-op on ordinary Windows launches. On macOS it handles the private lifetime supervisor before host services start. Missing registration fails closed. The host must not perform application side effects from package initialization before this dispatch.
 
-Create a `Manager` with a host-owned application-data directory and validated `Instance` records. Call `Initialize` with the host lifecycle context, and always call `Close` during shutdown. `Initialize` never downloads; saved `AutoStart` instances may start their already installed selected models. Set `AutoStart` to false when only inspecting state. `Close` cancels all owners before waiting against one shared eight-second deadline.
+### One installed model
+
+For a command or background job, use a fixed instance and set `AutoStart`. The host can omit persistence, status callbacks and `CheckIdle` when it serializes requests and runtime changes. Reuse the directory, instance ID and provider used during setup. This Windows x64 example assumes the host has dispatched the supervisor and passes a function that uses the endpoint before returning.
+
+```go
+func withWhisper(ctx context.Context, dir string, use func(managedruntime.ResolvedEndpoint) error) (err error) {
+    i := managedruntime.Instance{
+        ID: "whisper-cpp", Name: "Whisper", Provider: managedruntime.WhisperCPP,
+        Model: "tiny.en", AutoStart: true,
+    }
+    m := managedruntime.NewManager(managedruntime.ManagerOptions{
+        Directory: dir, Instances: []managedruntime.Instance{i},
+    })
+    defer func() { err = errors.Join(err, m.Close()) }()
+    if err := m.Initialize(ctx); err != nil {
+        return err
+    }
+    endpoint, err := m.WaitReady(ctx, i, compatibility.Transcription)
+    if err != nil {
+        return err
+    }
+    return use(endpoint)
+}
+```
+
+Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. There is no cross-process lock. Serialize commands sharing a directory or give them separate directories. Use an absolute, host-owned path without links or reparse points.
+
+`Initialize` never downloads. If an auto-start selection is missing, inspection can succeed and `WaitReady` returns `ErrNotReady`. Set `AutoStart` to false for inspection or setup. Pass the host lifetime context to `Initialize`. Always call `Close`, which cancels all owners and waits against one shared eight-second deadline.
+
+### Explicit setup and recovery
 
 Installation and model acquisition are separate explicit operations. `Install`/`InstallBackend` install the pinned engine; `DownloadModel` acquires one selected model; `Start(InstanceRequest)` starts an installed selection. These methods admit asynchronous work. Initialization also starts an asynchronous inspection. For a single caller starting a previously installed instance with `AutoStart` disabled, join each step before beginning the next.
 
@@ -118,7 +147,28 @@ endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
 
 `WaitOperation` with ID zero captures the latest operation at the start of the wait. For concurrent controllers, pass the operation ID from a status snapshot. An obsolete ID returns `ErrOperationSuperseded`. Failed work returns its terminal record with `ErrOperationFailed`, and canceled work returns `context.Canceled`. A wait timeout leaves the operation running. Use `Manager.Cancel` to request cancellation. `WaitReady` joins the current operation and resolves the selected role. It never initiates work. UI hosts can observe `GetInstances` or `Changed` instead. Never block a callback on a wait.
 
-Use `ResolveFor` with the exact captured instance and requested role once ready. It returns the current endpoint and qualified model/backend contract. Endpoint generations become stale when the runtime changes: the host should coordinate active jobs through `CheckIdle` and cancel affected work before changing or closing runtimes. Never send a remote service's credentials or headers to a managed endpoint, and never silently fall back to a remote server.
+Check `errors.Is(err, managedruntime.ErrOperationFailed)` before testing for context cancellation or deadline expiry. For example, a failed source transfer can match both `ErrOperationFailed` and `context.DeadlineExceeded` even when the wait itself still had time left. An explicit `Start` with missing files matches `ErrNotInstalled`. Check `ErrUnsafePath` for a rejected storage path or archive layout, `ErrIntegrity` for failed verification, `ErrDownload` for a rejected built-in HTTP download and `ErrSupervisorRequired` for missing macOS dispatch. Filesystem and host callback errors also support inspection. Keep unwrapped errors private since they can contain paths, URLs or credentials. Use the bounded `Operation.Error` in the UI.
+
+### Host-provided files
+
+Set `ManagerOptions.OpenArtifact` to supply pinned bytes from an offline directory, mirror or host-controlled proxy. The [batch command](cmd/freehand-transcribe) uses a directory of files named by lowercase SHA-256 digest. For example, a host can set the following callback before constructing the manager.
+
+```go
+options.OpenArtifact = func(ctx context.Context, pin managedruntime.ArtifactRequest) (io.ReadCloser, error) {
+    if err := ctx.Err(); err != nil {
+        return nil, err
+    }
+    return os.OpenInRoot(cacheDir, pin.SHA256)
+}
+```
+
+Each request includes the expected size, digest and filename. For release archives and direct model files it also includes the official URL. NeMo model URLs are empty. Supply the pinned model files directly, including Magpie's codec and each extracted tokenizer member. Freehand still runs NeMo's local catalog inspection. It skips the NeMo pull command when a source is configured.
+
+Return a fresh stream that honors cancellation. The manager closes it, enforces size and digest checks and owns installation. A cache miss or verification failure ends the operation without a network fallback. The host owns authentication and redirects and can set shorter deadlines. For host sources the manager allows ten minutes times the archive count for the entire engine bundle, including extraction and verification. Each model gets 45 minutes including all companions. Omitting the callback keeps the built-in download routes.
+
+### Concurrent controllers
+
+Use `ResolveFor` with the exact captured instance and requested role for each new request. It returns the current endpoint and qualified model/backend contract. A change to one instance allows other instances to keep resolving and admitting work. Inventory transactions still block the whole manager. If runtime changes can overlap inference, coordinate request admission through `CheckIdle` and cancel affected work before changing or closing runtimes. Calls to `CheckIdle` can overlap across instances. The guard receives no instance ID, so a policy that rejects changes during any active request still affects all instances. Never send a remote service's credentials or headers to a managed endpoint, and never silently fall back to a remote server.
 
 The host supplies persistence through `SaveInstances`. For a larger settings transaction, reserve with `ReserveInstances`, commit the host transaction, and call the reservation's `Finish` exactly once with the commit result. Callbacks must return promptly and handle their own synchronization; marshal presentation changes onto the host UI thread. `Changed` may call read-only manager methods, but must dispatch mutations and `Close` after it returns to avoid reentrant publication.
 
@@ -135,6 +185,20 @@ NeMo automatically selects a fresh installation. Existing pinned Windows Vulkan 
 Recipes are implemented support, not proof that every listed host has passed acceptance for a new revision. Check provider descriptors and host admission for actual availability and accelerator requirements. There are no managed Linux or Windows ARM64 recipes. Remote clients remain usable independently on those hosts.
 
 The model catalog is deliberately qualified: NeMo speech models, S1-mini cleanup through llama.cpp, and the pinned whisper.cpp transcription models. Realtime supports NeMo's Nemotron 3.5 streaming and the explicit vLLM v0.28.0 Qwen3-ASR/Voxtral profiles. Dedicated profiles marked unavailable remain unavailable; their names are not support claims. Engines and models are downloaded only by explicit setup, never bundled or automatically acquired by catalog browsing.
+
+## Batch transcription command
+
+The [freehand-transcribe command](cmd/freehand-transcribe) uses only public library APIs. On Windows x64, run setup once, then transcribe multiple files using one process.
+
+```powershell
+$data = Join-Path $env:LOCALAPPDATA 'FreehandBatch'
+go run ./cmd/freehand-transcribe -data $data -provider whisper-cpp -model tiny.en -setup
+go run ./cmd/freehand-transcribe -data $data -provider whisper-cpp -model tiny.en first.wav second.wav
+```
+
+Add `-cache DIR` to `-setup` for offline provisioning. Only setup acquires artifacts. The default instance ID is the provider ID. Use `-instance example-runtime` to reuse an installation from the examples below. Use `-timeout` to change the one-hour limit for the entire invocation.
+
+Each successful file emits one JSON line with `file` and `text` on stdout. Protect this output as transcript data. The first failure stops the batch, preserves completed lines and writes a diagnostic to stderr. The binary exits with 0 for success, 1 for a runtime or file failure and 2 for invalid arguments.
 
 ## Examples
 
