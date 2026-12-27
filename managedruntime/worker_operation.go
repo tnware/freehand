@@ -98,16 +98,7 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 			} else {
 				kind = "runtime"
 				s.status.Operation.Outcome = OutcomeFailed
-				s.status.Error = "Managed speech could not complete the operation. Check setup and try again."
-				if errors.Is(err, errProviderRunning) {
-					s.status.Error = errProviderRunning.Error()
-				}
-				if errors.Is(err, errCUDAUnavailable) {
-					s.status.Error = errCUDAUnavailable.Error()
-				}
-				if errors.Is(err, ErrUnsafePath) {
-					s.status.Error = ErrUnsafePath.Error()
-				}
+				s.status.Error = failureMessage(phase, err)
 				// Only a non-selected model can be removed without stopping the
 				// active process. Its independent endpoint survives inspection errors.
 				independent := phase == "catalog" || phase == "remove_model"
