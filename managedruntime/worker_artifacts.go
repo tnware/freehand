@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"time"
 
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
@@ -110,6 +111,7 @@ func (s *worker) install(install func(context.Context, func(float64)) (string, e
 		if running {
 			return ErrBusy
 		}
+		last, at := math.Inf(-1), time.Time{}
 		_, err := install(ctx, func(p float64) {
 			if math.IsNaN(p) || math.IsInf(p, 0) {
 				p = -1
@@ -120,6 +122,13 @@ func (s *worker) install(install func(context.Context, func(float64)) (string, e
 			if p < 0 {
 				p = -1
 			}
+			// The installer reports every write. A host redraws for each status,
+			// so a large archive must not publish thousands of them.
+			now := time.Now()
+			if p == last || p < 1 && now.Sub(at) < acquisitionInterval {
+				return
+			}
+			last, at = p, now
 			s.mu.Lock()
 			s.status.Progress = p
 			s.mu.Unlock()
