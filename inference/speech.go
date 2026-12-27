@@ -2,8 +2,10 @@ package inference
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"math"
 	"strings"
 
 	"go.tnw.sh/freehand/compatibility"
@@ -29,7 +31,8 @@ type SpeechRequest struct {
 
 // SynthesizeSpeech returns a complete mono or stereo PCM16 WAV recording
 // for caller-managed playback. It rejects malformed recordings and responses
-// larger than 32 MiB.
+// larger than 32 MiB. If a server streamed the WAV with unknown-size markers
+// (0xffffffff), the returned header contains the received sizes instead.
 func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]byte, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
@@ -97,9 +100,37 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	if len(audio) == 0 {
 		return nil, &Error{Kind: "empty_response", Message: "speech endpoint returned no audio"}
 	}
+	resolveStreamedWAVSizes(audio)
 	if err := pcm.ValidatePCM16WAV(audio); err != nil {
 		clear(audio)
 		return nil, &Error{Kind: "unexpected_response", Message: "speech endpoint did not return a complete PCM16 WAV recording"}
 	}
 	return audio, nil
+}
+
+// resolveStreamedWAVSizes replaces the 0xffffffff markers that an encoder
+// writes when it cannot seek back to record the audio length. Call it only
+// after the HTTP body ends without error. Its length supplies the real sizes,
+// and strict validation still applies to the rest of the recording.
+func resolveStreamedWAVSizes(wav []byte) {
+	const unknown = math.MaxUint32
+	le := binary.LittleEndian
+	if len(wav) < 12 || le.Uint32(wav[4:]) != unknown {
+		return
+	}
+	le.PutUint32(wav[4:], uint32(len(wav)-8))
+	for rest := wav[12:]; len(rest) >= 8; {
+		size := uint64(le.Uint32(rest[4:]))
+		if string(rest[:4]) == "data" {
+			if size == unknown {
+				le.PutUint32(rest[4:], uint32(len(rest)-8))
+			}
+			return
+		}
+		next := 8 + size + size%2
+		if next > uint64(len(rest)) {
+			return
+		}
+		rest = rest[next:]
+	}
 }
