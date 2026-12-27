@@ -3,6 +3,7 @@ package managedruntime
 import (
 	"context"
 	"errors"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -154,6 +155,65 @@ func TestUnrelatedRemovalFailurePreservesEndpoint(t *testing.T) {
 			catalogComplete(t, w)
 			if got, err := resolveWorker(w); err != nil || got != before {
 				t.Fatalf("start lost endpoint: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+// Quick checks trust a file's size and date. A failed start and a manual
+// refresh must not.
+func TestDamageBehindUnchangedDateIsFound(t *testing.T) {
+	for _, trigger := range []string{"refresh", "failed start"} {
+		t.Run(trigger, func(t *testing.T) {
+			root := t.TempDir()
+			a, _ := managedAdapterFixture(t, root)
+			if err := a.Pull(t.Context(), "nemotron-3.5", nil); err != nil {
+				t.Fatal(err)
+			}
+			s := newTestWorker(t, false)
+			s.status.Supported, s.adapter = true, a
+			s.configuration.Enabled = true
+			t.Cleanup(func() { _ = s.Close() })
+			if err := s.startup(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			waitWorker(t, s, "installed")
+			path := modelSpecs["nemotron-3.5"].path(root)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("damaged"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+			if trigger == "refresh" {
+				if err := s.RefreshCatalog(); err != nil {
+					t.Fatal(err)
+				}
+				s.wg.Wait()
+				if s.GetStatus().Models[0].Installed {
+					t.Fatal("refresh trusted a damaged model")
+				}
+				return
+			}
+			launch := a.launch
+			launches := 0
+			a.launch = func(context.Context, string, []string, string, []string) (processHandle, error) {
+				launches++
+				return nil, errors.New("cannot load model")
+			}
+			for range 2 {
+				if err := s.Start(); err != nil {
+					t.Fatal(err)
+				}
+				s.wg.Wait()
+			}
+			a.launch = launch
+			if launches != 1 {
+				t.Fatalf("launched a damaged model %d times", launches)
 			}
 		})
 	}

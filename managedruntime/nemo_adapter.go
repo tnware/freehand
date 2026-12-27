@@ -85,6 +85,8 @@ func (a *nemoAdapter) commandProgress(ctx context.Context, runtime nemoInstallat
 	return p.Stdout(), nil
 }
 
+func (a *nemoAdapter) recheck() error { return artifact.Forget(a.root) }
+
 // installation verifies the runtime on disk against the release it came from.
 func (a *nemoAdapter) installation(ctx context.Context) (nemoInstallation, error) {
 	if err := artifact.Recover(a.root); err != nil {

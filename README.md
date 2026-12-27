@@ -172,6 +172,12 @@ Use `ResolveFor` with the exact captured instance and requested role for each ne
 
 The host supplies persistence through `SaveInstances`. For a larger settings transaction, reserve with `ReserveInstances`, commit the host transaction, and call the reservation's `Finish` exactly once with the commit result. Callbacks must return promptly and handle their own synchronization; marshal presentation changes onto the host UI thread. `Changed` may call read-only manager methods, but must dispatch mutations and `Close` after it returns to avoid reentrant publication.
 
+### Installed files
+
+Downloads are checked against their pinned size and SHA-256 before installation. The library then records the checksum of every runtime file and deletes the archives. Later starts only read a file again if its size or date changed. `RefreshCatalog`, a failed start, and an unexpected exit clear those results, so the next check reads everything.
+
+These checks find damaged or accidentally changed files. They don't protect against another program with write access to the installation directory. Restrict that directory to the current user.
+
 ### Current runtime recipes
 
 | Runtime | Windows x64 | macOS Apple Silicon | macOS Intel |

@@ -48,15 +48,18 @@ func (r nemoModelRelease) tokenizerDirectory(root string) string {
 	return filepath.Join(r.tokenizer.directory(root), "tokenizer")
 }
 
-// verify checks every file the runtime will load for this release.
+// verify checks every file the runtime will load for this release. Files that
+// already passed and have not changed since are not read again.
 func (r nemoModelRelease) verify(ctx context.Context, root string) error {
-	if err := artifact.VerifyFile(ctx, r.path(root), r.size, r.sha256); err != nil {
+	checks := artifact.OpenChecks(root)
+	defer checks.Save()
+	if err := checks.File(ctx, r.path(root), r.size, r.sha256); err != nil {
 		return err
 	}
 	if len(r.members) == 0 {
 		return nil
 	}
-	if err := artifact.VerifyFile(ctx, nemoCodecSpec.path(root), nemoCodecSpec.size, nemoCodecSpec.sha256); err != nil {
+	if err := checks.File(ctx, nemoCodecSpec.path(root), nemoCodecSpec.size, nemoCodecSpec.sha256); err != nil {
 		return err
 	}
 	dir := r.tokenizerDirectory(root)
@@ -68,7 +71,7 @@ func (r nemoModelRelease) verify(ctx context.Context, root string) error {
 		return artifact.ErrIntegrity
 	}
 	for _, member := range r.members {
-		if err := artifact.VerifyFile(ctx, filepath.Join(dir, member.name), member.size, member.sha256); err != nil {
+		if err := checks.File(ctx, filepath.Join(dir, member.name), member.size, member.sha256); err != nil {
 			return err
 		}
 	}

@@ -50,14 +50,31 @@ func VerifyFile(ctx context.Context, path string, size int64, digest string) err
 	if !st.Mode().IsRegular() || st.Size() != size {
 		return ErrIntegrity
 	}
-	h := sha256.New()
-	if _, e = io.Copy(h, ContextReader{ctx, f}); e != nil {
+	got, e := hashReader(ctx, f)
+	if e != nil {
 		return e
 	}
-	if hex.EncodeToString(h.Sum(nil)) != digest {
+	if got != digest {
 		return ErrIntegrity
 	}
 	return nil
+}
+
+func hashFile(ctx context.Context, path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	return hashReader(ctx, f)
+}
+
+func hashReader(ctx context.Context, r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, ContextReader{ctx, r}); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 type progressWriter struct {

@@ -11,7 +11,7 @@ import (
 
 // Bundle is private recipe data, not renderer input. Each archive is pinned
 // independently and extracted without overwrites into the same fresh directory.
-// Archive zero retains the CPU-era name, preserving existing installations.
+// Archives are deleted once their files are verified and recorded.
 type Bundle struct {
 	Archives   []Asset
 	Executable string
@@ -25,17 +25,22 @@ func bundleArchive(index int) string {
 	return fmt.Sprintf(".release-%d.zip", index)
 }
 
-// Resembles cheaply tells pinned releases apart by the size of the kept archive.
+// Resembles cheaply tells pinned releases apart, without reading their files.
 // It does not establish integrity; call Verify with the matching bundle.
 func Resembles(base string, b Bundle) bool {
 	if len(b.Archives) == 0 {
 		return false
 	}
+	if m, err := readInstalled(base); err == nil {
+		return m.matches(b)
+	}
+	// Installations from library v0.1.0 kept the archive instead.
 	info, err := os.Lstat(filepath.Join(base, bundleArchive(0)))
 	return err == nil && info.Mode().IsRegular() && info.Size() == b.Archives[0].Size
 }
 
-// Verify admits only the pinned bundle files and the private backend marker.
+// Verify admits only the pinned bundle files and private installation records.
+// It converts an installation that still keeps its archives, freeing their space.
 func Verify(ctx context.Context, base string, b Bundle) error {
 	if len(b.Archives) == 0 {
 		return ErrIntegrity
@@ -50,6 +55,23 @@ func Verify(ctx context.Context, base string, b Bundle) error {
 	if string(marker) != b.Archives[0].Backend {
 		return ErrIntegrity
 	}
+	m, err := readInstalled(base)
+	if err == nil {
+		return verifyInstalled(ctx, base, b, m)
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	if err := verifyArchives(ctx, base, b); err != nil {
+		return err
+	}
+	// The files are good either way. Without a record the archives stay.
+	_ = replaceArchives(ctx, base, b)
+	return ctx.Err()
+}
+
+// verifyArchives compares every extracted file with the pinned archives.
+func verifyArchives(ctx context.Context, base string, b Bundle) error {
 	allowed := map[string]bool{".backend": true}
 	for i, a := range b.Archives {
 		name := bundleArchive(i)
@@ -157,7 +179,10 @@ func Install(ctx context.Context, root string, b Bundle, open Source, progress f
 	if err := os.WriteFile(filepath.Join(stage, ".backend"), []byte(b.Archives[0].Backend), 0600); err != nil {
 		return err
 	}
-	if err := Verify(ctx, stage, b); err != nil {
+	if err := verifyArchives(ctx, stage, b); err != nil {
+		return err
+	}
+	if err := replaceArchives(ctx, stage, b); err != nil {
 		return err
 	}
 	if err := CheckRoot(root); err != nil {

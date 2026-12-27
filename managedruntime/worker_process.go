@@ -62,6 +62,9 @@ func (s *worker) startProcess(ctx context.Context) error {
 		if proc != nil {
 			s.discardProcess(proc)
 		}
+		if ctx.Err() == nil {
+			s.recheck()
+		}
 		return err
 	}
 	if proc == nil || !endpoint.Enabled || endpoint.BaseURL == "" || endpoint.Model == "" || (p.SpeechModel != "" && endpoint.SpeechModel == "") {
@@ -110,7 +113,11 @@ func (s *worker) startProcess(ctx context.Context) error {
 			s.status.State = "error"
 			s.status.Error = "Managed speech stopped unexpectedly. Start it again when ready."
 		}
+		closed := s.closed
 		s.mu.Unlock()
+		if !closed {
+			s.recheck()
+		}
 		s.notify()
 	}()
 	return nil

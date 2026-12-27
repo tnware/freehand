@@ -24,6 +24,7 @@ type ggmlAdapter struct {
 	listenerOwner func(int, int) (bool, error)
 }
 
+func (a *ggmlAdapter) recheck() error { return artifact.Forget(a.root) }
 func (a *ggmlAdapter) executable() string {
 	return filepath.Join(a.root, "runtime", filepath.FromSlash(a.recipe.Executable))
 }
@@ -56,7 +57,7 @@ func (a *ggmlAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 	models := a.recipe.descriptor().Models
 	for i := range models {
 		s := a.recipe.specs[models[i].ID]
-		models[i].Installed = artifact.VerifyFile(ctx, s.path(a.root), s.size, s.sha256) == nil
+		models[i].Installed = s.check(ctx, a.root) == nil
 		if ctx.Err() != nil {
 			return "", nil, ctx.Err()
 		}
@@ -258,7 +259,7 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 		return nil, runtimeEndpoint{}, err
 	}
 	reportStartupProgress(ctx, "verifying_model")
-	if err := artifact.VerifyFile(ctx, s.path(a.root), s.size, s.sha256); err != nil {
+	if err := s.check(ctx, a.root); err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
