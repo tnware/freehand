@@ -23,18 +23,12 @@ type platformRecipeKey struct {
 }
 
 var platformRecipes = map[platformRecipeKey]platformRecipe{
-	{NeMoSpeechCPP, "windows", "amd64", "cpu"}:    {version: nemoVersion, Executable: "bin/nemo-speech.exe", Archives: []artifact.Asset{assets["cpu"]}},
-	{NeMoSpeechCPP, "windows", "amd64", "cuda"}:   {version: nemoVersion, Executable: "bin/nemo-speech.exe", Archives: []artifact.Asset{assets["cuda"]}},
-	{NeMoSpeechCPP, "windows", "amd64", "vulkan"}: {version: nemoVersion, Executable: "bin/nemo-speech.exe", Archives: []artifact.Asset{assets["vulkan"]}},
-	{NeMoSpeechCPP, "darwin", "arm64", "cpu"}: {version: nemoVersion, Executable: "nemo-speech/bin/nemo-speech", Archives: []artifact.Asset{
-		{Backend: "cpu", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-macos-aarch64-cpu.tar.gz", SHA256: "971661d38d4bf97a63c528d13041a964316d25068d8df045e5b4839848092f25", Size: 3299661},
-	}},
-	{NeMoSpeechCPP, "darwin", "arm64", "metal"}: {version: nemoVersion, Executable: "nemo-speech/bin/nemo-speech", Archives: []artifact.Asset{
-		{Backend: "metal", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-macos-aarch64-metal.tar.gz", SHA256: "f1dff4f9dd9c96214f8cb78b982812459132df8a4ad1a42409fd94de4a366244", Size: 3465028},
-	}},
-	{NeMoSpeechCPP, "darwin", "amd64", "cpu"}: {version: nemoVersion, Executable: "nemo-speech/bin/nemo-speech", Archives: []artifact.Asset{
-		{Backend: "cpu", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-macos-x86_64-cpu.tar.gz", SHA256: "042a4612e07460fab6a39b5d862aa1e39d0ac3eaedfdb979f3f5fc12de510c20", Size: 3618245},
-	}},
+	{NeMoSpeechCPP, "windows", "amd64", "cpu"}:    nemoRecipe("cpu", "windows-x86_64-cpu", "4b63d229e79ac286db87f9363e319eba04054011c8b6b03db7efbfcaf2634918", 7921002),
+	{NeMoSpeechCPP, "windows", "amd64", "cuda"}:   nemoRecipe("cuda", "windows-x86_64-cuda", "9f0bea4b64151d06b6205794abd1b57892a1ec1e2faefabc65e712c109bbcf8a", 544367460),
+	{NeMoSpeechCPP, "windows", "amd64", "vulkan"}: nemoRecipe("vulkan", "windows-x86_64-vulkan", "b235e28dfb9b004e5211c7cdcc666497b7cdfe33f80d301e2a008917e0351ec0", 21832854),
+	{NeMoSpeechCPP, "darwin", "arm64", "cpu"}:     nemoRecipe("cpu", "macos-aarch64-cpu", "84ba541819788123f6950afa125d37c878c1ddb2e31b533aea66e2e045eb7934", 6182401),
+	{NeMoSpeechCPP, "darwin", "arm64", "metal"}:   nemoRecipe("metal", "macos-aarch64-metal", "0062fde374788ef9dd723154d8f07c4e208520678e8273adaf562d4682887a09", 7201714),
+	{NeMoSpeechCPP, "darwin", "amd64", "cpu"}:     nemoRecipe("cpu", "macos-x86_64-cpu", "5aec456bb39b9cc8a9d3ccd1d7af18bda4682b97446f19ff355281391c582859", 7080771),
 	{LlamaCPP, "darwin", "arm64", "cpu"}: {version: "b10809", Executable: "llama-b10809/llama-server", Archives: []artifact.Asset{
 		{Backend: "cpu", URL: "https://github.com/ggml-org/llama.cpp/releases/download/b10809/llama-b10809-bin-macos-arm64.tar.gz", SHA256: "7d692df9e1e386e62f1c12b843903218041e6cd74c9415aa39a7ed3176f9eaa2", Size: 11123196},
 	}},
@@ -96,10 +90,4 @@ func hostCPURecipe(provider ProviderID) platformRecipe {
 	cuda, _ := recipeFor(provider, "windows", "amd64", "cuda")
 	r.cuda = cuda.Bundle
 	return r
-}
-
-var assets = map[string]artifact.Asset{
-	"cpu":    {Backend: "cpu", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-windows-x86_64-cpu.zip", SHA256: "5e4ea81046012edcd77fd8848de8eefb5a4ba38cc26f52eb544ab184695a75d6", Size: 4730421},
-	"cuda":   {Backend: "cuda", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-windows-x86_64-cuda.zip", SHA256: "ba024204e76ca2fa4eefa8787506c3c49e418147f627f60cf9206a582b60089c", Size: 106044768},
-	"vulkan": {Backend: "vulkan", URL: "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v0.1.0/nemo-speech-0.1.0-windows-x86_64-vulkan.zip", SHA256: "b5e7b04a637da4eb25a60253e2db65774998e8dfb48c08b4db763009b82ac7ac", Size: 21967184},
 }

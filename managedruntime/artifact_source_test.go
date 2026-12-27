@@ -128,7 +128,11 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 	miss := true
 	opened := 0
 	a.source = func(ctx context.Context, pin artifact.Request) (io.ReadCloser, error) {
-		if pin.URL != "" || pin.SizeBytes != 7 || pin.Filename == "" {
+		wantURL := ""
+		if nemotron := modelSpecs["nemotron-3.5"]; pin.Filename == nemotron.filename {
+			wantURL = nemotron.source(FreehandHuggingFace).URL
+		}
+		if pin.URL != wantURL || pin.SizeBytes != 7 || pin.Filename == "" {
 			return nil, errors.New("invalid NeMo pin")
 		}
 		if pin.Filename == nemoTokenizerMembers[0].name && miss {
@@ -140,7 +144,7 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 	if err := a.Pull(t.Context(), "magpie-tts", nil); !errors.Is(err, missing) {
 		t.Fatalf("lost source error: %v", err)
 	}
-	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); err == nil {
+	if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); err == nil {
 		t.Fatal("accepted incomplete bundle")
 	}
 	// Simulate abrupt process exit after creating a tokenizer staging file.
@@ -156,7 +160,7 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 		if err := a.Pull(t.Context(), id, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := verifyNeMoModel(t.Context(), root, id); err != nil {
+		if err := currentNeMoModel(id).verify(t.Context(), root); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -181,7 +185,7 @@ func TestBuiltInPullRecoversInterruptedHostTokenizer(t *testing.T) {
 	if !strings.Contains(strings.Join(*calls, " "), "model pull") {
 		t.Fatal("retry did not use the built-in downloader")
 	}
-	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); err != nil {
+	if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
 }

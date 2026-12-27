@@ -12,7 +12,7 @@ func TestMagpieTTSQualifiedContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Capabilities.ServerLoadedModel || !c.Capabilities.VoiceDiscovery || !c.Capabilities.SpeechLanguage || c.Capabilities.SpeechSpeed || c.Capabilities.SpeechInstructions || len(c.Languages) != 9 || len(c.Voices) != 5 {
+	if !c.Capabilities.ServerLoadedModel || !c.Capabilities.VoiceDiscovery || !c.Capabilities.SpeechLanguage || c.Capabilities.SpeechSpeed || c.Capabilities.SpeechInstructions || len(c.Languages) != 14 || len(c.Voices) != 5 {
 		t.Fatalf("incorrect Magpie capabilities: %+v", c)
 	}
 	for _, language := range c.Languages {
@@ -25,7 +25,7 @@ func TestMagpieTTSQualifiedContract(t *testing.T) {
 			t.Fatal(voice, err)
 		}
 	}
-	for _, options := range []SpeechOptions{{Language: "auto"}, {Language: "ar"}, {Language: "ko"}, {Language: "pt"}, {Language: "en-GB"}, {Instructions: "Cheerfully"}} {
+	for _, options := range []SpeechOptions{{Language: "auto"}, {Language: "ar"}, {Language: "ar-EG"}, {Language: "en-GB"}, {Instructions: "Cheerfully"}} {
 		if ValidateSpeechOptions(MagpieTTS, compatibility.NeMoSpeechV1, "default", options) == nil {
 			t.Fatalf("unsupported options admitted: %+v", options)
 		}

@@ -5,9 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -36,39 +34,6 @@ func TestModelSourceMatchesRealDirectRequest(t *testing.T) {
 					t.Fatalf("did not exercise the real request boundary: calls=%d err=%v", calls, err)
 				}
 			})
-		}
-	}
-}
-
-func TestNeMoCatalogRetainsReleaseIndexProvenance(t *testing.T) {
-	data, err := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	models, err := parseCatalog(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	expected := (nemoProvider{}).descriptor().Models
-	if len(models) != len(expected) {
-		t.Fatalf("catalog has %d models, want %d", len(models), len(expected))
-	}
-	for i, m := range models {
-		if m.Source == nil || !reflect.DeepEqual(m.Source, expected[i].Source) {
-			t.Fatalf("catalog dropped or changed release-index provenance: %+v", m)
-		}
-		wire, err := json.Marshal(m.Source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(wire, &fields); err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range []string{"url", "repositoryURL", "publisher"} {
-			if _, present := fields[key]; present {
-				t.Fatalf("unestablished NeMo %s must be omitted", key)
-			}
 		}
 	}
 }
@@ -141,7 +106,7 @@ func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
 				if got.Repository != spec.repo || got.Revision != spec.revision || got.Filename != spec.filename || got.SHA256 != spec.sha256 || m.SizeBytes != wantSize {
 					t.Fatalf("model source differs from acquisition/verification pins: %+v", got)
 				}
-				if d.ID == NeMoSpeechCPP {
+				if d.ID == NeMoSpeechCPP && nemoAcquisitionMethod(m.ID) == NeMoModelManager {
 					if got.AcquisitionMethod != "nemo_model_manager" || got.MetadataOrigin != "nemo_release_model_index" {
 						t.Fatalf("NeMo must disclose delegated acquisition and release-index pins: %+v", got)
 					}

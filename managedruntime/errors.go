@@ -29,6 +29,9 @@ var (
 	ErrDownload = artifact.ErrDownload
 	// ErrSupervisorRequired means the host omitted RunSupervisor at process entry.
 	ErrSupervisorRequired = process.ErrSupervisorRequired
+	// ErrUpdateRequired means the installed engine is older than the requested
+	// model needs. Call Install to update it, then download the model again.
+	ErrUpdateRequired = errors.New("Update the installed runtime before downloading this model.")
 	// ErrNotInstalled means the selected engine or model was unavailable at Start.
 	ErrNotInstalled = errors.New("selected runtime or model is not installed")
 )

@@ -15,8 +15,8 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 	for _, outcome := range []string{"succeeded", "cancelled", "failed", "corrupt"} {
 		t.Run(outcome, func(t *testing.T) {
 			root := t.TempDir()
-			a, _ := managedAdapterFixture(t, root)
-			spec := modelSpecs["nemotron-3.5"]
+			a, _ := managedSpeechBundleFixture(t, root)
+			spec := modelSpecs["magpie-tts"]
 			originalLaunch := a.launch
 			release := make(chan struct{})
 			a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {
@@ -47,8 +47,10 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 					if outcome == "corrupt" {
 						data = []byte("corrupt")
 					}
-					if err := os.WriteFile(spec.path(root)+".partial", data, 0600); err != nil {
-						p.err = err
+					if _, p.err = originalLaunch(ctx, exe, args, dir, env); p.err != nil {
+						return
+					}
+					if p.err = os.WriteFile(spec.path(root)+".partial", data, 0600); p.err != nil {
 						return
 					}
 					p.err = os.Rename(spec.path(root)+".partial", spec.path(root))
@@ -65,7 +67,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 			}
 			defer s.Close()
 			waitWorker(t, s, "installed")
-			if err := s.DownloadModel("nemotron-3.5"); err != nil {
+			if err := s.DownloadModel("magpie-tts"); err != nil {
 				t.Fatal(err)
 			}
 			expected := outcome
@@ -84,7 +86,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 						t.Fatal("private child data escaped")
 					}
 					if st.Acquisition.Phase == "downloading" && st.Acquisition.Bytes == 3 && st.Operation.Outcome == "running" {
-						if st.Acquisition.TotalBytes != 7 || st.Operation.Outcome != "running" {
+						if st.Acquisition.TotalBytes != 21 || st.Operation.Outcome != "running" {
 							t.Fatalf("bad NeMo progress: %+v", st)
 						}
 						sawBytes = true
@@ -106,7 +108,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 						if !sawBytes || st.Operation.Outcome != expected {
 							t.Fatalf("bad terminal status: %+v", st)
 						}
-						if outcome == "succeeded" && (!sawVerify || !st.Models[0].Installed) {
+						if outcome == "succeeded" && (!sawVerify || !st.Models[2].Installed) {
 							t.Fatal("unverified success")
 						}
 						if expected == "failed" && st.Operation.Error == "" {

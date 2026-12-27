@@ -13,8 +13,10 @@ func (s *worker) inspect(ctx context.Context) error {
 	backend, models, err := s.adapter.Inspect(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	pinned := s.provider.descriptor().Version
 	if errors.Is(err, os.ErrNotExist) {
 		s.status.Backend = ""
+		s.status.Version, s.status.UpdateAvailable = pinned, false
 		s.status.Models = []Model{}
 		if s.process == nil {
 			s.status.State = "not_installed"
@@ -26,12 +28,23 @@ func (s *worker) inspect(ctx context.Context) error {
 	}
 	s.status.Backend = backend
 	s.status.Models = append([]Model{}, models...)
+	s.status.Version = pinned
+	if a, ok := s.adapter.(versionedInstallation); ok {
+		s.status.Version = a.installedVersion(backend)
+	}
+	s.status.UpdateAvailable = s.status.Version != pinned
 	if s.process == nil {
 		s.status.State = "installed"
 	} else {
 		s.status.State = "running"
 	}
 	return nil
+}
+
+// versionedInstallation is implemented by adapters that keep supporting an
+// older pinned release after the recipe moves on.
+type versionedInstallation interface {
+	installedVersion(backend string) string
 }
 
 type backendInstaller interface {
@@ -46,6 +59,13 @@ func (s *worker) InstallBackend(backend string) error {
 	if !ok {
 		return errors.New("This provider does not support explicit backend selection.")
 	}
+	return s.replaceRuntime(func(ctx context.Context, progress func(float64)) (string, error) {
+		return a.InstallBackend(ctx, backend, progress)
+	})
+}
+
+// replaceRuntime owns the runtime files until the installation publishes.
+func (s *worker) replaceRuntime(install func(context.Context, func(float64)) (string, error)) error {
 	// Fence a child whose endpoint was cleared but whose Job Object is still
 	// draining, and prevent another owner starting until publication finishes.
 	owner := s.providerProcess
@@ -63,7 +83,7 @@ func (s *worker) InstallBackend(backend string) error {
 	}
 	err := s.install(func(ctx context.Context, progress func(float64)) (string, error) {
 		defer owner.mu.Unlock()
-		return a.InstallBackend(ctx, backend, progress)
+		return install(ctx, progress)
 	}, true)
 	if err != nil {
 		owner.mu.Unlock()
@@ -72,6 +92,13 @@ func (s *worker) InstallBackend(backend string) error {
 }
 
 func (s *worker) Install() error {
+	s.mu.Lock()
+	installed := s.status.Backend != "" || s.status.State == "error"
+	s.mu.Unlock()
+	if installed {
+		// Install can replace an older or damaged runtime.
+		return s.replaceRuntime(s.adapter.Install)
+	}
 	return s.install(s.adapter.Install, false)
 }
 
@@ -110,6 +137,9 @@ func (s *worker) RefreshCatalog() error { return s.run("catalog", "", false, s.i
 func (s *worker) DownloadModel(id string) error {
 	if !s.supportsModel(id) {
 		return errors.New("Choose a supported managed speech model.")
+	}
+	if s.GetStatus().UpdateAvailable {
+		return ErrUpdateRequired
 	}
 	return s.runOperation("download", "installing", false, id, func(ctx context.Context) error {
 		if err := s.adapter.Pull(ctx, id, func(p AcquisitionProgress) { s.acquisitionProgress(ctx, p) }); err != nil {

@@ -40,7 +40,7 @@ func clearTokenizerStages(root string) error {
 	return nil
 }
 
-// NeMo v0.1.0 app/model_store.cpp:683-749 redirects curl failures to a
+// NeMo app/model_store.cpp redirects curl failures to a
 // temporary diagnostic beside the .partial model download. Job cancellation
 // bypasses its own removal, so clean exact qualified paths after pulls and
 // during inspection on the next launch. Never read or publish their contents.

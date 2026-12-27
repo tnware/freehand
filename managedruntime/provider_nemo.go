@@ -9,9 +9,6 @@ import (
 	"go.tnw.sh/freehand/modelprofile"
 )
 
-// nemoVersion is the pinned upstream runtime version, not the library version.
-const nemoVersion = "0.1.0"
-
 type nemoProvider struct{}
 
 func (nemoProvider) newAdapter(root string, source artifact.Source) runtimeAdapter {
@@ -26,7 +23,12 @@ func (n nemoProvider) descriptor() ProviderDescriptor {
 		models = append(models, m)
 	}
 	_, supported := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, "cpu")
-	return ProviderDescriptor{ID: NeMoSpeechCPP, Name: "NeMo-Speech.cpp", Version: nemoVersion, Supported: supported, Backends: hostBackends(NeMoSpeechCPP), Models: models, Source: runtimeSource(NeMoSpeechCPP)}
+	reason := ""
+	if supported && !supportsOSVersion(NeMoSpeechCPP, runtime.GOOS, hostOSVersion()) {
+		supported = false
+		reason = "The pinned NeMo-Speech.cpp binary requires macOS 13.3 or later."
+	}
+	return ProviderDescriptor{UnavailableReason: reason, ID: NeMoSpeechCPP, Name: "NeMo-Speech.cpp", Version: nemoVersion, Supported: supported, Backends: hostBackends(NeMoSpeechCPP), Models: models, Source: runtimeSource(NeMoSpeechCPP)}
 }
 func (n nemoProvider) model(id string) Model {
 	m := qualified[id]
@@ -43,7 +45,7 @@ func (n nemoProvider) model(id string) Model {
 	}
 	m.SizeBytes = nemoModelSize(id)
 	if spec, ok := modelSpecs[id]; ok {
-		m.Source = spec.source(NeMoModelManager)
+		m.Source = spec.source(nemoAcquisitionMethod(id))
 		if id == "magpie-tts" {
 			m.Source.Companions = []*ModelSource{nemoTokenizerArchive.source(NeMoModelManager), nemoCodecSpec.source(NeMoModelManager)}
 		}
@@ -66,9 +68,9 @@ func (nemoProvider) qualify(model string, role compatibility.Role) (Contract, er
 	return Contract{Role: role, CompatibilityProfile: compatibility.NeMoSpeechV1, ModelProfile: modelprofile.ID(q.Profile), Behavior: c.Profile}, nil
 }
 
-// NeMo v0.1.0 qualified model metadata; never used by the generic supervisor.
+// Qualified model metadata; never used by the generic supervisor.
 var qualified = map[string]Model{
 	"nemotron-3.5": {ID: "nemotron-3.5", Name: "Nemotron 3.5 Streaming", Description: "Multilingual speech recognition with realtime dictation.", Recommended: true, Realtime: true, Profile: "nemotron-3.5-streaming"},
 	"parakeet-tdt": {ID: "parakeet-tdt", Name: "Parakeet TDT v3", Description: "Multilingual completed speech recognition.", Profile: "parakeet-tdt-v3"},
-	"magpie-tts":   {ID: "magpie-tts", Name: "Magpie TTS Multilingual 357M", Description: "Speech synthesis with the pinned v2602 model, tokenizer and NanoCodec.", Profile: "magpie-tts-multilingual-357m"},
+	"magpie-tts":   {ID: "magpie-tts", Name: "Magpie TTS Multilingual 357M", Description: "Speech synthesis with the pinned v2607 model, tokenizer and NanoCodec.", Profile: "magpie-tts-multilingual-357m"},
 }

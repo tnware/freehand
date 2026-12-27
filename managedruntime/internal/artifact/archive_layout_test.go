@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The pinned v0.1.0 CUDA ZIP uses backslashes, including trailing
+// The v0.1.0 CUDA ZIP, still verified for existing installations, uses backslashes, including trailing
 // backslashes for directories with no directory attribute. CPU uses slashes.
 func TestOfficialWindowsArchiveLayout(t *testing.T) {
 	b := zipFixture(t, map[string]string{`bin\nemo-speech.exe`: "binary", `lib\cmake\`: "", `lib\cmake\NeMoSpeech\config.cmake`: "config"})

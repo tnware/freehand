@@ -2,7 +2,6 @@ package managedruntime
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 	"testing"
 
@@ -11,15 +10,7 @@ import (
 )
 
 func TestCatalogAndDescriptorExposeQualifiedRoleContracts(t *testing.T) {
-	b, err := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := parseCatalog(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, models := range [][]Model{catalog, (nemoProvider{}).descriptor().Models} {
+	for _, models := range [][]Model{(nemoProvider{}).descriptor().Models} {
 		b, err := json.Marshal(models)
 		if err != nil {
 			t.Fatal(err)
@@ -47,14 +38,7 @@ func TestCatalogAndDescriptorExposeQualifiedRoleContracts(t *testing.T) {
 }
 
 func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
-	b, err := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	models, err := parseCatalog(b)
-	if err != nil {
-		t.Fatal(err)
-	}
+	models := (nemoProvider{}).descriptor().Models
 	// Exercise the renderer boundary without depending on a manual backend's
 	// settings model-profile catalog.
 	encoded, err := json.Marshal(models)
@@ -138,22 +122,5 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 				t.Fatal("catalog advertises unsupported transcription options")
 			}
 		})
-	}
-}
-
-func TestOfficialMetadataOnlyCatalog(t *testing.T) {
-	b, e := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if e != nil {
-		t.Fatal(e)
-	}
-	ms, e := parseCatalog(b)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if len(ms) != 3 || ms[0].ID != "nemotron-3.5" || ms[1].ID != "parakeet-tdt" || ms[2].ID != "magpie-tts" || ms[0].Installed || ms[0].SizeBytes != 741548352 {
-		t.Fatalf("catalog %+v", ms)
-	}
-	if _, e = parseCatalog([]byte(`{"models":[{"repo":"nvidia/nemotron-3.5-asr-streaming-0.6b","aliases":["nemotron-3.5"],"revision":"bad","roles":["asr"],"commands":["serve"]}]}`)); e == nil {
-		t.Fatal("accepted unqualified revision")
 	}
 }

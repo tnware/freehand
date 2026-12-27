@@ -73,7 +73,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 	if err := a.Pull(t.Context(), "magpie-tts", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); err != nil {
+	if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
 	progress := nemoModelAcquiredBytes(root, "magpie-tts")
@@ -87,7 +87,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 		if err := os.WriteFile(target, []byte("corrupt"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); !errors.Is(err, artifact.ErrIntegrity) {
+		if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); !errors.Is(err, artifact.ErrIntegrity) {
 			t.Fatalf("accepted corrupt companion: %v", err)
 		}
 		if err := os.WriteFile(target, []byte("fixture"), 0600); err != nil {
@@ -98,7 +98,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 	if err := os.WriteFile(extra, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); !errors.Is(err, artifact.ErrIntegrity) {
+	if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); !errors.Is(err, artifact.ErrIntegrity) {
 		t.Fatalf("accepted extra tokenizer input: %v", err)
 	}
 	if err := os.Remove(extra); err != nil {
@@ -112,7 +112,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 			t.Fatalf("companion not removed: %v", err)
 		}
 	}
-	if err := verifyNeMoModel(t.Context(), root, "nemotron-3.5"); err != nil {
+	if err := currentNeMoModel("nemotron-3.5").verify(t.Context(), root); err != nil {
 		t.Fatal("removal affected ASR", err)
 	}
 }
@@ -178,19 +178,6 @@ func TestNeMoCombinedReadinessRejectsUnexpectedEngines(t *testing.T) {
 	}
 	if _, _, err := nemoModelIdentities(valid, false); err == nil {
 		t.Fatal("accepted an unselected speech engine")
-	}
-}
-
-func TestNeMoCatalogRequiresPinnedSpeechCompanions(t *testing.T) {
-	data, err := os.ReadFile("testdata/catalog-v0.1.0.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, old := range []string{nemoCodecSpec.revision, "tokenizer", nemoCodecSpec.repo} {
-		changed := strings.ReplaceAll(string(data), old, "unqualified")
-		if _, err := parseCatalog([]byte(changed)); err == nil {
-			t.Fatalf("accepted a changed speech companion field: %s", old)
-		}
 	}
 }
 

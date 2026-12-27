@@ -10,8 +10,8 @@ import (
 )
 
 // ArtifactRequest describes a single required file. SHA256 is the lowercase
-// hex digest and SizeBytes is exact. URL is empty for NeMo models, including
-// Magpie's individually pinned tokenizer files. Filename is a hint, not a
+// hex digest and SizeBytes is exact. URL is empty for Magpie, including
+// its codec and individually pinned tokenizer files. Filename is a hint, not a
 // unique identifier. Prefer the digest for cache lookups.
 //
 // ManagerOptions.OpenArtifact must return a fresh stream or an error. The
@@ -37,7 +37,7 @@ const (
 )
 
 // ModelSource discloses default acquisition ownership and the pins Freehand verifies.
-// For NeMo, Repository is the model manager's logical repo identity and the
+// With NeMoModelManager, Repository is the model manager's logical repo identity and the
 // pins originate in the release model index, not CLI list output. That index
 // does not establish a Hugging Face publisher or direct download URL here;
 // those optional fields are deliberately absent for delegated acquisition.

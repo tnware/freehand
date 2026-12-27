@@ -14,9 +14,12 @@ type Model struct {
 	Description string       `json:"description"`
 	SizeBytes   int64        `json:"sizeBytes"`
 	Installed   bool         `json:"installed"`
-	Recommended bool         `json:"recommended"`
-	Realtime    bool         `json:"realtime"`
-	Profile     string       `json:"profile"`
+	// UpdateAvailable means an older pinned release is installed. It keeps
+	// working. DownloadModel replaces it.
+	UpdateAvailable bool   `json:"updateAvailable"`
+	Recommended     bool   `json:"recommended"`
+	Realtime        bool   `json:"realtime"`
+	Profile         string `json:"profile"`
 	// Contracts is the authoritative per-role capability catalog for this model.
 	Contracts []Contract `json:"contracts"`
 	// Behavior is the resolved model/backend contract, independent of manual settings.
@@ -48,6 +51,9 @@ type AcquisitionProgress struct {
 // the runtime, while Operation describes the latest work. A running server
 // can remain usable after a failed catalog refresh. Use [Manager.ResolveFor]
 // to check readiness for a request. Progress is a fraction or -1 when unknown.
+// Version is the installed release, or the pinned one before installation.
+// UpdateAvailable means the installed release is older than the pinned one. It
+// keeps working until [Manager.Install] replaces it.
 type Status struct {
 	StartupProgress     *StartupProgress    `json:"startupProgress,omitempty"`
 	Acquisition         AcquisitionProgress `json:"acquisition"`
@@ -60,6 +66,7 @@ type Status struct {
 	Realtime            bool                `json:"realtime"`
 	Backend             string              `json:"backend"`
 	Version             string              `json:"version"`
+	UpdateAvailable     bool                `json:"updateAvailable"`
 	Progress            float64             `json:"progress"`
 	Phase               string              `json:"phase"`
 	Error               string              `json:"error"`

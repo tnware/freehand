@@ -55,7 +55,7 @@ selected CUDA Whisper startup, not metadata checks or catalog operations. The
 fixture tests validate the actual multipart/WAV request, protocol rejection, and
 cancellation without real models or user audio.
 
-## NeMo-Speech.cpp v0.1.0
+## NeMo-Speech.cpp v0.4.0
 
-- [app/serve.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.1.0/app/serve.cpp#L522-L536) runs warm-up before constructing and binding the HTTP server.
-- [src/asr/recognizer.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.1.0/src/asr/recognizer.cpp#L221-L315) exercises the loaded runner with synthetic silence and qualified configured GPU batch shapes. Removing `--no-warmup` for GPU launches restores that provider-owned policy without browsing model inventories.
+- [app/serve.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.4.0/app/serve.cpp#L675-L682) runs warm-up before constructing and binding the HTTP server.
+- [src/asr/recognizer.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/v0.4.0/src/asr/recognizer.cpp) exercises the loaded runner with synthetic silence and qualified configured GPU batch shapes. Removing `--no-warmup` for GPU launches restores that provider-owned policy without browsing model inventories.

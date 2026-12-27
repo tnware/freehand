@@ -2,13 +2,13 @@
 
 These are protocol/source checks, not native macOS or Windows acceptance tests.
 
-## NeMo-Speech.cpp v0.1.0
+## NeMo-Speech.cpp v0.4.0
 
-Pinned release commit: `4f9676226f667d14608487df744f375db87127f8`.
+Pinned release commit: `0ebf18b708e45a699177cb90814f81217eb0e598`. The session handling below is unchanged from v0.1.0.
 
-- [HTTP server, lines 888–927](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/4f9676226f667d14608487df744f375db87127f8/server/http/http_server.cpp#L888-L927) assigns a unique `event_id` and emits a completed transcription only for an authoritative `result.is_final`. Each final contains that turn's text, not the cumulative session transcript.
-- [Audio append, lines 929–945](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/4f9676226f667d14608487df744f375db87127f8/server/http/http_server.cpp#L929-L945) emits finalized turns while audio is still arriving.
-- [Commit, lines 1015–1023](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/4f9676226f667d14608487df744f375db87127f8/server/http/http_server.cpp#L1015-L1023) flushes the final result before acknowledging the recording commit.
+- [HTTP server, lines 1243-1262](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/server/http/http_server.cpp#L1243-L1262) assigns a unique `event_id` and emits a completed transcription only for an authoritative `result.is_final`. Each final contains that turn's text, not the cumulative session transcript.
+- [Audio append, lines 1275-1300](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/server/http/http_server.cpp#L1275-L1300) emits finalized turns while audio is still arriving.
+- [Commit, lines 1360-1378](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/server/http/http_server.cpp#L1360-L1378) flushes the final result before acknowledging the recording commit.
 
 Freehand deduplicates final IDs, rejects conflicting reuse, and never deduplicates by phrase text. Legacy finals without IDs remain compatible with stop-time delivery, but cannot authorize live insertion. Losing this evidence after a live attempt permanently stops further automatic insertion. Caption deltas never authorize insertion.
 
