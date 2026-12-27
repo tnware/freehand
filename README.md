@@ -92,7 +92,7 @@ result, err := client.Transcribe(ctx, inference.TranscriptionRequest{
 
 `Transcribe` accepts at most 8 MiB of WAV input. `TranscribeFile` streams from a caller-owned `io.Reader`, and the caller closes it. If reads can block, the host must arrange for cancellation to unblock them; context cancellation cannot interrupt an arbitrary reader. Upload and response callbacks can run concurrently and must return promptly. Speech synthesis defaults to speed 1 and checks for a complete, nonempty mono or stereo PCM16 WAV before returning up to 32 MiB for host-owned playback. Treat partial text as provisional until the call returns without an error.
 
-Read the [upgrade notes](CHANGELOG.md#upgrading) before moving to a new version. The [realtime lifecycle](realtime/README.md) covers shutdown and recovery.
+Read the [upgrade notes](UPGRADING.md) before moving to a new version. The [realtime lifecycle](realtime/README.md) covers shutdown and recovery.
 
 `TestMetadata` and voice discovery inspect metadata only. They do not establish that arbitrary inventory models support inference. Generic compatibility is a baseline wire contract, not a promise about every OpenAI-compatible deployment.
 
