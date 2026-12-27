@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0 (2026-12-27)
+
+
+### Features
+
+* expose managed runtime operation waits and preserve active endpoints ([ef01358](https://github.com/tnware/freehand/commit/ef013588bf382400990f0e8b5f4cecc938dc253e))
+* extract Freehand speech clients and runtime management ([f008dc7](https://github.com/tnware/freehand/commit/f008dc7a487def33e18bcbfbcc892734cc6b4c4f))
+
+
+### Bug Fixes
+
+* accept synthesized WAVs with streamed size markers ([1a6c938](https://github.com/tnware/freehand/commit/1a6c9382eb03bf5b71e131d23a12f8c43d668e80))
+* preserve file read timeouts and honor cancellation on buffered finals ([2057421](https://github.com/tnware/freehand/commit/205742174dd666dde845a7299b53897eeba7a3e3))
+* preserve partial text and failure causes for interrupted requests ([1bfd9d1](https://github.com/tnware/freehand/commit/1bfd9d118e517182572c55a10c0c58f2f75428a2))
+* release replay bodies when a redirect is denied ([a78855e](https://github.com/tnware/freehand/commit/a78855eaa49aca057679243dc213dbc3307df407))
+* replay buffered requests after a stale pooled connection ([ed26bac](https://github.com/tnware/freehand/commit/ed26bac791d768c56c7f18d54fdc6f1b05566b2f))
+* validate speech contracts and protect streamed audio and results ([749addd](https://github.com/tnware/freehand/commit/749addd97005c8a510aac4ab90a6e9beadf6b9e8))
+
+## Changelog
+
 ## Unreleased
 
 ### Upgrading
