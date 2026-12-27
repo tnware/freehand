@@ -24,7 +24,7 @@ func TestCatalogAndDescriptorExposeQualifiedRoleContracts(t *testing.T) {
 		}
 		for _, model := range wire {
 			var want []Contract
-			for _, role := range []compatibility.Role{compatibility.Transcription, compatibility.Realtime, compatibility.PostProcessing, compatibility.Speech} {
+			for _, role := range []compatibility.Role{compatibility.Transcription, compatibility.Realtime, compatibility.PostProcessing, compatibility.Speech, compatibility.Diarization} {
 				c, err := Qualify(NeMoSpeechCPP, model.ID, role)
 				if err == nil {
 					want = append(want, c)
@@ -55,6 +55,7 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProfiles := map[string]modelprofile.ID{
+		"sortformer":   modelprofile.Sortformer,
 		"nemotron-3.5": modelprofile.Nemotron35,
 		"parakeet-tdt": modelprofile.ParakeetTDT,
 		"magpie-tts":   modelprofile.ID("magpie-tts-multilingual-357m"),
@@ -69,6 +70,9 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 				t.Fatalf("unexpected model/profile: %s/%s", model.ID, model.Profile)
 			}
 			role := compatibility.Transcription
+			if model.ID == "sortformer" {
+				role = compatibility.Diarization
+			}
 			if model.ID == "magpie-tts" {
 				role = compatibility.Speech
 			}
@@ -84,6 +88,9 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 			}
 			if model.Realtime != contract.Capabilities.Realtime {
 				t.Fatal("catalog realtime disagrees with production contract")
+			}
+			if role == compatibility.Diarization {
+				return
 			}
 			if len(model.Behavior.Languages) == 0 {
 				t.Fatal("missing authoritative language options")

@@ -9,10 +9,11 @@ The desktop app is one consumer. A capability can belong here even if that app n
 | Package | Owns | Allowed module dependencies |
 | --- | --- | --- |
 | `speechlanguage` | Language values, normalization, bounded detection metadata | None |
+| `diarization` | Transcripts, alignment, speaker activity, edits and formatting | None |
 | `pcm` | Bounded PCM framing, producer/consumer buffering, WAV construction | None |
 | `compatibility` | Explicit server wire contracts and request option bounds | `speechlanguage` |
 | `modelprofile` | Model behavior, qualified controls, and capability intersection | `compatibility`, `speechlanguage` |
-| `inference` | Completed requests, file upload/response streaming, chat, speech, metadata | Contracts, language, PCM, private HTTP admission |
+| `inference` | Completed requests, file upload/response streaming, chat, speech, metadata | Contracts, language, PCM, diarization, private HTTP admission |
 | `realtime` | NeMo and vLLM session protocols and authoritative finalization | Contracts, language, PCM, private HTTP admission |
 | `managedruntime` | Inventory, asynchronous operations, runtime state, endpoint generations, publication | Contracts, language, PCM, private artifact/process mechanics |
 | `internal/httptransport` | Endpoint/header admission and redirect-denying HTTP client snapshots | None |

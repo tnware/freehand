@@ -6,13 +6,20 @@ import (
 )
 
 const (
+	Sortformer       ID = "sortformer-4spk-v2"
 	ParakeetTDT      ID = "parakeet-tdt-v3"
 	CohereTranscribe ID = "cohere-transcribe"
 	VoxtralRealtime  ID = "voxtral-realtime"
 )
 
+func sortformerProfile() Profile {
+	return Profile{ID: Sortformer, Name: "Streaming Sortformer v2",
+		Description: "Speaker activity for up to four speakers in one recording."}
+}
+
 func parakeetProfile() Profile {
 	p := Profile{ID: ParakeetTDT}
+	p.Capabilities.FileDiarization = true
 	p.Capabilities.NeMoTranscriptionControls = true
 	p.Name = "Parakeet TDT v3"
 	p.Description = "Transcribe recordings and audio files in 25 languages with automatic language detection and punctuation. NeMo-Speech.cpp uses completed audio for this model."

@@ -147,7 +147,7 @@ func NewManager(o ManagerOptions) *Manager {
 
 func instanceConfig(i Instance) workerConfig {
 	_, realtimeErr := Qualify(i.Provider, i.Model, compatibility.Realtime)
-	return workerConfig{Model: i.Model, SpeechModel: i.SpeechModel, CleanupModel: i.CleanupModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
+	return workerConfig{Model: i.Model, DiarizationModel: i.DiarizationModel, SpeechModel: i.SpeechModel, CleanupModel: i.CleanupModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
 }
 
 func (m *Manager) newWorker(i Instance) *worker {
@@ -243,6 +243,11 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		if i != expected {
 			return ResolvedEndpoint{}, ErrNotReady
 		}
+		// NeMo attaches the companion to ASR. It does not start a
+		// standalone segmentation service alongside the recognizer.
+		if role == compatibility.Diarization {
+			return ResolvedEndpoint{}, ErrNotReady
+		}
 		catalogModel := i.ModelForRole(role)
 		c, err := Qualify(i.Provider, catalogModel, role)
 		if err != nil {
@@ -254,6 +259,9 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		ep, err := w.resolveLocked()
 		if err != nil {
 			return ResolvedEndpoint{}, err
+		}
+		if role == compatibility.Transcription {
+			c.Behavior.Capabilities.FileDiarization = c.Behavior.Capabilities.FileDiarization && ep.FileDiarization
 		}
 		model := ep.Model
 		switch {

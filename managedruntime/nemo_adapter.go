@@ -334,11 +334,11 @@ func metadataJSON(ctx context.Context, client *http.Client, url string, target a
 	return json.Unmarshal(b, target)
 }
 func (a *nemoAdapter) waitReady(ctx context.Context, p processHandle, base string, port int) (string, error) {
-	model, _, err := a.waitReadyModels(ctx, p, base, port, false)
+	model, _, err := a.waitReadyModels(ctx, p, base, port, false, false)
 	return model, err
 }
 
-func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base string, port int, speech bool) (string, string, error) {
+func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base string, port int, speech, diarization bool) (string, string, error) {
 	client := loopbackClient()
 	defer client.CloseIdleConnections()
 	tick := time.NewTicker(100 * time.Millisecond)
@@ -364,7 +364,7 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 				if err = metadataJSON(ctx, client, base+"/v1/models", &inventory); err == nil {
 					// Each configured engine was given exact verified local inputs.
 					// Requests must repeat the identity the server reports.
-					model, speechModel, err := nemoModelIdentities(inventory.Data, speech)
+					model, speechModel, err := nemoModelIdentities(inventory.Data, speech, diarization)
 					if err != nil {
 						return "", "", err
 					}
@@ -395,12 +395,16 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 	}
 }
 func (a *nemoAdapter) Start(ctx context.Context, id string) (processHandle, runtimeEndpoint, error) {
-	return a.StartModels(ctx, id, "")
+	return a.startConfigured(ctx, workerConfig{Model: id})
 }
 
-func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (processHandle, runtimeEndpoint, error) {
+func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (processHandle, runtimeEndpoint, error) {
+	id, speechID := cfg.Model, cfg.SpeechModel
+	if cfg.CleanupModel != "" || (cfg.DiarizationModel != "" && cfg.DiarizationModel != "sortformer") {
+		return nil, runtimeEndpoint{}, errors.New("Choose a supported companion for the speech model.")
+	}
 	q, ok := qualified[id]
-	if !ok || id == "magpie-tts" {
+	if !ok || id == "magpie-tts" || id == "sortformer" {
 		return nil, runtimeEndpoint{}, errors.New("Choose a supported managed speech model.")
 	}
 	if speechID != "" && speechID != "magpie-tts" {
@@ -416,6 +420,16 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	model, err := installed.installedModel(ctx, a.root, id)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
+	}
+	var diarizer nemoModelRelease
+	if cfg.DiarizationModel != "" {
+		if installed.outdated() {
+			return nil, runtimeEndpoint{}, ErrUpdateRequired
+		}
+		diarizer, err = installed.installedModel(ctx, a.root, cfg.DiarizationModel)
+		if err != nil {
+			return nil, runtimeEndpoint{}, err
+		}
 	}
 	var speech nemoModelRelease
 	if speechID != "" {
@@ -435,6 +449,9 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	}
 	modelRoot := nemoPath(a.root)
 	args := []string{"serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--asr-model", model.path(modelRoot), "--device", device, "--no-ui", "--access-log", "--log-format", "json"}
+	if cfg.DiarizationModel != "" {
+		args = append(args, "--diar-model", diarizer.path(modelRoot))
+	}
 	if speechID != "" {
 		args = append(args, "--tts-model", speech.path(modelRoot), "--codec-model", nemoCodecSpec.path(modelRoot), "--tokenizer-dir", speech.tokenizerDirectory(modelRoot))
 	}
@@ -454,7 +471,7 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	} else {
 		reportStartupProgress(ctx, "waiting_ready")
 	}
-	identity, speechIdentity, err := a.waitReadyModels(bounded, p, base, port, speechID != "")
+	identity, speechIdentity, err := a.waitReadyModels(bounded, p, base, port, speechID != "", cfg.DiarizationModel != "")
 	if err != nil {
 		p.Kill()
 		stop, done := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
@@ -464,5 +481,5 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	}
 	// Readiness uses the server origin; speech clients append their routes to
 	// the OpenAI-compatible API base, which includes NeMo's /v1 prefix.
-	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, Realtime: q.Realtime, Profile: q.Profile}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, FileDiarization: cfg.DiarizationModel != "", Realtime: q.Realtime, Profile: q.Profile}, nil
 }

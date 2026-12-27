@@ -14,13 +14,14 @@ import (
 // runtimeEndpoint is the adapter result kept private until the manager qualifies
 // and publishes a ResolvedEndpoint for a specific role and instance generation.
 type runtimeEndpoint struct {
-	Enabled      bool
-	BaseURL      string
-	Model        string
-	SpeechModel  string
-	CleanupModel string
-	Realtime     bool
-	Profile      string
+	Enabled         bool
+	BaseURL         string
+	Model           string
+	FileDiarization bool
+	SpeechModel     string
+	CleanupModel    string
+	Realtime        bool
+	Profile         string
 }
 
 type runtimeAdapter interface {
@@ -65,6 +66,7 @@ var operationSequence atomic.Uint64
 
 type workerConfig struct {
 	Model                        string
+	DiarizationModel             string
 	SpeechModel                  string
 	CleanupModel                 string
 	Enabled, Realtime, AutoStart bool
@@ -73,7 +75,7 @@ type workerConfig struct {
 // selected lists every model the server loads.
 func (c workerConfig) selected() []string {
 	ids := []string{c.Model}
-	for _, id := range []string{c.SpeechModel, c.CleanupModel} {
+	for _, id := range []string{c.SpeechModel, c.CleanupModel, c.DiarizationModel} {
 		if id != "" {
 			ids = append(ids, id)
 		}
@@ -92,7 +94,8 @@ func (c workerConfig) installed(models []Model) bool {
 
 // serves reports whether the endpoint names every selected model.
 func (e runtimeEndpoint) serves(c workerConfig) bool {
-	return e.BaseURL != "" && e.Model != "" && (c.SpeechModel == "" || e.SpeechModel != "") && (c.CleanupModel == "" || e.CleanupModel != "")
+	return e.BaseURL != "" && e.Model != "" && (c.DiarizationModel == "" || e.FileDiarization) &&
+		(c.SpeechModel == "" || e.SpeechModel != "") && (c.CleanupModel == "" || e.CleanupModel != "")
 }
 
 func newWorker(root string, p provider, cfg workerConfig, logger *slog.Logger, idle func() error, source artifact.Source) *worker {
@@ -114,6 +117,7 @@ func (s *worker) snapshotLocked() Status {
 	}
 	st.Enabled = s.configuration.Enabled
 	st.SelectedModel = s.configuration.Model
+	st.SelectedDiarizationModel = s.configuration.DiarizationModel
 	st.SelectedSpeechModel = s.configuration.SpeechModel
 	st.SelectedCleanupModel = s.configuration.CleanupModel
 	st.Realtime = s.configuration.Realtime

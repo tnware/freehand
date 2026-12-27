@@ -8,6 +8,7 @@ The module is `go.tnw.sh/freehand` and requires Go 1.27. Its API is under develo
 
 | Package | Responsibility |
 | --- | --- |
+| [`diarization`](diarization/result.go) | Recording-local speaker activity, timed transcription, alignment, turn corrections and formatting. |
 | [`inference`](inference/doc.go) | Completed and file transcription, streaming file responses, chat completion, buffered speech synthesis, and bounded metadata discovery. |
 | [`realtime`](realtime/doc.go) | Separate NeMo and vLLM realtime protocols, bounded audio delivery, and authoritative final results. |
 | [`managedruntime`](managedruntime/doc.go) | Qualified runtime inventory, explicit installation and model acquisition, readiness, endpoint resolution, and owned process shutdown. |
@@ -20,7 +21,7 @@ Clients can be imported without runtime management. Runtime management can be us
 
 The host owns microphone capture, playback, credentials and coherent request snapshots, preferences and persistence, UI, consent, cleanup fallback, history, and text delivery. This module has no Wails, SQLite, capture-device, hotkey, clipboard, or insertion dependency. Local execution currently uses owned child processes; an in-process inference backend is not implemented.
 
-The links above open the package guides in this checkout. For local API documentation, run `go doc .`, `go doc ./inference Client.TranscribeFile`, or `go doc ./realtime Session`. Each public subpackage includes examples in `example_test.go`. Run them locally with `go test -run '^Example' ./...`.
+The links above open the package guides in this checkout. For local API documentation, run `go doc .`, `go doc ./inference Client.TranscribeFile`, or `go doc ./realtime Session`. Public packages include executable examples. Run them locally with `go test -run '^Example' ./...`.
 
 ## Install
 
@@ -76,6 +77,43 @@ result, err := client.Transcribe(ctx, inference.TranscriptionRequest{
 See the [upgrade notes](CHANGELOG.md#upgrading) for changes to custom headers, realtime settings, and result validation. The [realtime lifecycle](realtime/README.md) covers shutdown and recovery.
 
 `TestMetadata` and voice discovery inspect metadata only. They do not establish that arbitrary inventory models support inference. Generic compatibility is a baseline wire contract, not a promise about every OpenAI-compatible deployment.
+
+## Speaker labels and activity
+
+Use [`diarization.Group`](diarization/group.go) with words or segments from any
+recognizer. Supply the authoritative text to preserve punctuation and spacing.
+The [alignment example](diarization/group_test.go) combines separately timed
+words and speaker activity. Give both inputs the same nonempty recording key
+and time origin. Use one speaker ID namespace per recording. The key is a
+caller assertion, not a fingerprint. Silence, conflicting overlaps and missing
+times produce no new attribution. Existing labels are preserved.
+
+- **Combined recognition** uses `Client.TranscribeFile` with
+  `FileTranscriptionRequest.Diarization` enabled and streaming off. Check
+  `modelprofile.Resolve` for `Capabilities.FileDiarization` on the selected
+  transcription profile. With NeMo-Speech.cpp v0.4.0 choose
+  `compatibility.NeMoSpeechV1` and `modelprofile.Nemotron35` or
+  `modelprofile.ParakeetTDT` on a server with an ASR diarizer. The request
+  sends one WAV file and asks for speaker-tagged words. On success check
+  `result.Diarization` before using it. Missing labels or words that cannot
+  be matched to the text leave the plain transcript available. Word spans
+  describe transcript coverage and can include pauses.
+- **Standalone segmentation** uses `Client.DiarizeFile` with
+  `compatibility.NeMoSpeechV1` and `modelprofile.Sortformer` on a server
+  running the standalone four-speaker model. This separate, explicit upload
+  returns measured, possibly overlapping intervals. Neither client call
+  invokes the other. The host decides whether to send audio to a service.
+- **Local edits** use `Rename` with a result-local ID, `Reassign` with a turn
+  index, and `ResetAssignments`. Empty names restore defaults. Corrections
+  keep turn indices, original attribution, measured intervals and source text
+  intact. Format `WordsOnly`, `WhoSpokeWhen` or `Combined` with optional
+  timestamps. Clone before editing across ownership boundaries.
+
+For a managed NeMo instance, explicitly download and select the optional
+`sortformer` catalog entry as `Instance.DiarizationModel`. Start the instance
+with its transcription model. Selection changes invalidate the earlier
+endpoint. The managed process exposes integrated labels only. See the
+[pinned API and acquisition notes](managedruntime/testdata/nemo-diarization-source.md).
 
 ## Cleanup and host workflows
 

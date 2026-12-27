@@ -68,8 +68,12 @@ type FileTranscriptionRequest struct {
 	Filename             string
 	Size                 int64
 	Reader               io.Reader `json:"-"`
-	Stream               bool
-	Callbacks            FileTranscriptionCallbacks `json:"-"`
+	// Diarization requests speaker attribution on a qualified completed file.
+	// If the server omits usable labels, Text remains available and the
+	// returned Diarization is nil. No second request is made.
+	Diarization bool
+	Stream      bool
+	Callbacks   FileTranscriptionCallbacks `json:"-"`
 }
 
 // ChatRequest carries an explicit chat instruction and input. Callers choose

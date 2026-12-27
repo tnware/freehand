@@ -34,7 +34,7 @@ func WithManagedEndpointFixture(t *testing.T, exercise func(runtimeEndpoint)) {
 	ctx := t.Context()
 	a, calls := managedAdapterFixture(t, root)
 	backend, models, err := a.Inspect(ctx)
-	if err != nil || backend != "cpu" || len(models) != 3 || models[0].Installed {
+	if err != nil || backend != "cpu" || len(models) != 4 || models[0].Installed {
 		t.Fatalf("inspect %s %+v %v", backend, models, err)
 	}
 	if len(*calls) != 0 {
@@ -124,8 +124,14 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 			if args[1] != "--host" || args[2] != "127.0.0.1" || args[5] != "--asr-model" || (args[6] != spec.path(nemoPath(root)) && args[6] != previousNeMoModels["nemotron-3.5"].path(nemoPath(root))) {
 				t.Fatalf("unsafe serve argv: %v", args)
 			}
-			speech := false
+			speech, diarize := false, false
 			for n, arg := range args {
+				if arg == "--diar-model" {
+					diarize = true
+					if n+1 >= len(args) || args[n+1] != modelSpecs["sortformer"].path(nemoPath(root)) {
+						t.Fatal("unverified diarization path")
+					}
+				}
 				if arg == "--tts-model" {
 					speech = true
 					if n+1 >= len(args) || args[n+1] != modelSpecs["magpie-tts"].path(nemoPath(root)) {
@@ -142,11 +148,11 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 				if r.URL.Path == "/ready" {
 					w.Write([]byte(`{"ready":true}`))
 				} else if r.URL.Path == "/v1/models" {
+					extra := ""
 					if speech {
-						w.Write([]byte(`{"data":[{"id":"actual GGUF name","capability":"transcription"},{"id":"actual Magpie name","capability":"speech"}]}`))
-					} else {
-						w.Write([]byte(`{"data":[{"id":"actual GGUF name","capability":"transcription"}]}`))
+						extra = `,{"id":"actual Magpie name","capability":"speech"}`
 					}
+					fmt.Fprintf(w, `{"data":[{"id":"actual GGUF name","capability":"transcription","word_timestamps":true,"speaker_diarization":%t}%s]}`, diarize, extra)
 				} else if r.URL.Path == "/v1/audio/transcriptions" && r.Method == http.MethodPost {
 					w.Header().Set("Content-Type", "application/json")
 					w.Write([]byte(`{"text":"fixture transcript"}`))

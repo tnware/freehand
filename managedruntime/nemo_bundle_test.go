@@ -123,7 +123,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 	if err := a.Pull(t.Context(), "nemotron-3.5", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.StartModels(t.Context(), "nemotron-3.5", "magpie-tts"); err == nil {
+	if _, _, err := a.startConfigured(t.Context(), workerConfig{Model: "nemotron-3.5", SpeechModel: "magpie-tts"}); err == nil {
 		t.Fatal("started without the complete speech bundle")
 	}
 	for _, call := range *calls {
@@ -135,7 +135,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := &providerProcess{}
-	p, endpoint, err := owner.start(t.Context(), a, "nemotron-3.5", "magpie-tts")
+	p, endpoint, err := owner.start(t.Context(), a, workerConfig{Model: "nemotron-3.5", SpeechModel: "magpie-tts"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 	if endpoint.Model != "actual GGUF name" || endpoint.SpeechModel != "actual Magpie name" {
 		t.Fatalf("wrong role identities: %+v", endpoint)
 	}
-	if _, _, err := owner.start(t.Context(), a, "nemotron-3.5"); !errors.Is(err, errProviderRunning) {
+	if _, _, err := owner.start(t.Context(), a, workerConfig{Model: "nemotron-3.5"}); !errors.Is(err, errProviderRunning) {
 		t.Fatalf("admitted second process: %v", err)
 	}
 	launches := 0
@@ -167,16 +167,16 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 }
 
 func TestNeMoCombinedReadinessRejectsUnexpectedEngines(t *testing.T) {
-	valid := []nemoLoadedModel{{"asr", "transcription"}, {"tts", "speech"}}
-	if asr, speech, err := nemoModelIdentities(valid, true); err != nil || asr != "asr" || speech != "tts" {
+	valid := []nemoLoadedModel{{ID: "asr", Capability: "transcription"}, {ID: "tts", Capability: "speech"}}
+	if asr, speech, err := nemoModelIdentities(valid, true, false); err != nil || asr != "asr" || speech != "tts" {
 		t.Fatalf("valid combined identity: %s %s %v", asr, speech, err)
 	}
-	for _, rows := range [][]nemoLoadedModel{nil, valid[:1], {valid[0], valid[0]}, {valid[0], {"extra", "translation"}}, {valid[0], {"asr", "speech"}}, {valid[0], {"\n", "speech"}}, {valid[0], {strings.Repeat("x", 513), "speech"}}, append(slices.Clone(valid), nemoLoadedModel{"extra", "speech"})} {
-		if _, _, err := nemoModelIdentities(rows, true); err == nil {
+	for _, rows := range [][]nemoLoadedModel{nil, valid[:1], {valid[0], valid[0]}, {valid[0], {ID: "extra", Capability: "translation"}}, {valid[0], {ID: "asr", Capability: "speech"}}, {valid[0], {ID: "\n", Capability: "speech"}}, {valid[0], {ID: strings.Repeat("x", 513), Capability: "speech"}}, append(slices.Clone(valid), nemoLoadedModel{ID: "extra", Capability: "speech"})} {
+		if _, _, err := nemoModelIdentities(rows, true, false); err == nil {
 			t.Fatalf("accepted unexpected inventory: %+v", rows)
 		}
 	}
-	if _, _, err := nemoModelIdentities(valid, false); err == nil {
+	if _, _, err := nemoModelIdentities(valid, false, false); err == nil {
 		t.Fatal("accepted an unselected speech engine")
 	}
 }

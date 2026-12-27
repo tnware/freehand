@@ -7,9 +7,13 @@ import (
 	"unicode/utf8"
 )
 
-type nemoLoadedModel struct{ ID, Capability string }
+type nemoLoadedModel struct {
+	ID, Capability     string
+	SpeakerDiarization bool `json:"speaker_diarization"`
+	WordTimestamps     bool `json:"word_timestamps"`
+}
 
-func nemoModelIdentities(models []nemoLoadedModel, speech bool) (string, string, error) {
+func nemoModelIdentities(models []nemoLoadedModel, speech, diarization bool) (string, string, error) {
 	want := 1
 	if speech {
 		want++
@@ -25,7 +29,7 @@ func nemoModelIdentities(models []nemoLoadedModel, speech bool) (string, string,
 		}
 		switch model.Capability {
 		case "transcription":
-			if asr != "" {
+			if asr != "" || (diarization && (!model.SpeakerDiarization || !model.WordTimestamps)) {
 				return "", "", invalid
 			}
 			asr = model.ID

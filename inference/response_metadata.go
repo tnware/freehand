@@ -1,5 +1,7 @@
 package inference
 
+import "go.tnw.sh/freehand/diarization"
+
 const (
 	maxMetadataString = 512
 	maxUsageValue     = int64(1_000_000_000_000)
@@ -94,8 +96,9 @@ func (m ResponseMetadata) Reported() bool {
 // A failed [Client.TranscribeFile] call may return partial text for recovery.
 // Only a nil error establishes that the transcript is complete.
 type TranscriptionResult struct {
-	Text     string
-	Metadata ResponseMetadata
+	Diarization *diarization.Result
+	Text        string
+	Metadata    ResponseMetadata
 }
 
 // ChatCompletionResult contains the first reply and optional server metadata.

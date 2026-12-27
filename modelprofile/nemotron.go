@@ -107,5 +107,5 @@ func nemotronProfile() Profile {
 	return Profile{ID: Nemotron35, Name: "Nemotron 3.5 ASR streaming",
 		Description: "32 base-model locales and vocabulary boosting. Live text is provisional until finalized.",
 		Languages:   NemotronLanguages(), RealtimeLanguageHint: true,
-		Capabilities: compatibility.Capabilities{LanguageHint: true, Realtime: true, NeMoTranscriptionControls: true}}
+		Capabilities: compatibility.Capabilities{LanguageHint: true, Realtime: true, NeMoTranscriptionControls: true, FileDiarization: true}}
 }
