@@ -10,6 +10,14 @@ import (
 // Error describes an inference failure without exposing request data or peer bodies.
 // Use [errors.AsType] with *Error to inspect Kind and Status. Status is zero
 // when the error carries no HTTP status code.
+//
+// Kind is one of these values:
+//   - before sending: "invalid_settings", "invalid_file", "request_too_large"
+//   - while sending: "request", "network", "timeout", "cancelled"
+//   - from the server: "http", with Status set
+//   - while reading the response: "response", "response_too_large",
+//     "malformed_response", "unexpected_response", "empty_response",
+//     "incomplete_response", "credential_reflection", "timeout", "cancelled"
 type Error struct {
 	Kind    string
 	Status  int

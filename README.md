@@ -71,7 +71,7 @@ result, err := client.Transcribe(ctx, inference.TranscriptionRequest{
 
 `baseURL` includes the API prefix, such as `https://speech.example/v1`; request routes are appended to it. Supply a request context with a deadline. Capture endpoint, model, options, headers, and credentials together before starting work. Keep credentials in the host's credential store and pass only the active request snapshot. `AllowInsecureHTTP` must be explicitly enabled for any HTTP endpoint, including localhost. `inference.New` and `NewWithHTTPClient` always deny redirects; the latter copies client configuration while sharing its concurrency-safe transport. Custom headers cannot override authentication or protocol-owned headers. Do not log request or response content, headers, credentials, or raw transport errors. `inference.Error.DiagnosticKind` exposes a bounded classification.
 
-`Transcribe` accepts at most 8 MiB of WAV input. `TranscribeFile` streams from a caller-owned `io.Reader`, and the caller closes it. If reads can block, the host must arrange for cancellation to unblock them; context cancellation cannot interrupt an arbitrary reader. Upload and response callbacks can run concurrently and must return promptly. Speech synthesis defaults to speed 1 and checks for a complete, nonempty mono or stereo PCM16 WAV before returning up to 32 MiB for host-owned playback. Streaming callbacks must return promptly; partial text is presentation data until the selected protocol reports completion.
+`Transcribe` accepts at most 8 MiB of WAV input. `TranscribeFile` streams from a caller-owned `io.Reader`, and the caller closes it. If reads can block, the host must arrange for cancellation to unblock them; context cancellation cannot interrupt an arbitrary reader. Upload and response callbacks can run concurrently and must return promptly. Speech synthesis defaults to speed 1 and checks for a complete, nonempty mono or stereo PCM16 WAV before returning up to 32 MiB for host-owned playback. Treat partial text as provisional until the call returns without an error.
 
 See the [upgrade notes](CHANGELOG.md#upgrading) for changes to custom headers, realtime settings, and result validation. The [realtime lifecycle](realtime/README.md) covers shutdown and recovery.
 
@@ -79,7 +79,7 @@ See the [upgrade notes](CHANGELOG.md#upgrading) for changes to custom headers, r
 
 ## Cleanup and host workflows
 
-Transcription never automatically invokes text cleanup. The host decides whether to run a second inference request, selects its settings, and owns timeout policy, raw-text recovery, history, and delivery. Freehand keeps that orchestration in its postprocess feature.
+Transcription never automatically invokes text cleanup. The host decides whether to run a second inference request, selects its settings, and owns timeout policy, raw-text recovery, history, and delivery. The desktop app implements that workflow outside this module.
 
 The optional S1-mini helper in `modelprofile` owns only the trained system instruction, permitted control vocabulary, and prompt formatting. `inference.ChatCompletion` supplies the request mechanism, and `managedruntime` can own a selected local llama.cpp process. Importing or using speech transcription does not opt the caller into cleanup. A host may use these text inference primitives independently or supply its own cleanup implementation.
 

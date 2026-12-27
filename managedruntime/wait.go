@@ -89,6 +89,11 @@ func (m *Manager) WaitOperation(ctx context.Context, instanceID string, operatio
 // [Manager.ResolveFor] with the exact instance and role. It never starts a
 // model or waits for a future [Manager.Start]. The returned endpoint has the
 // same lifetime and request admission rules as one from [Manager.ResolveFor].
+//
+// WaitReady returns [ErrNotReady] if inspection finished without starting the
+// instance. A change being admitted elsewhere in the manager can also cause a
+// brief ErrNotReady, so hosts with concurrent controllers should check status
+// and try again.
 func (m *Manager) WaitReady(ctx context.Context, expected Instance, role compatibility.Role) (ResolvedEndpoint, error) {
 	if _, err := m.WaitOperation(ctx, expected.ID, 0); err != nil {
 		return ResolvedEndpoint{}, err

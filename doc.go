@@ -7,7 +7,7 @@
 // Use [go.tnw.sh/freehand/inference] for a complete recording, text cleanup,
 // or speech synthesis. Client.TranscribeWAV takes a small in-memory WAV.
 // Client.TranscribeFile reads from an io.Reader and can report partial text
-// while a server processes the file. Keep the returned result only on success.
+// while a server processes the file. A nil error means the text is complete.
 //
 // For live capture, use [go.tnw.sh/freehand/realtime]. Supply mono 16 kHz
 // PCM16 frames, stop the producer before finishing the session, and wait for
