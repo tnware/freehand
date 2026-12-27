@@ -1,6 +1,7 @@
 package diarization_test
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -163,6 +164,66 @@ func TestGroupSourceAndPause(t *testing.T) {
 	}
 	if _, err = d.Group(d.Transcript{Text: "Lost words", Words: []d.Unit{{Text: "words"}}}); !errors.Is(err, d.ErrTextMismatch) {
 		t.Error("lost content silently")
+	}
+}
+
+func TestGroupOpeningPunctuation(t *testing.T) {
+	source := d.Transcript{Text: `Yes. “Indeed!” (Really?) "Sure." OK.`, Words: []d.Unit{
+		{Text: "Yes", SpeakerID: "a"},
+		{Text: "Indeed", SpeakerID: "b"},
+		{Text: "Really", SpeakerID: "a"},
+		{Text: "Sure", SpeakerID: "b"},
+		{Text: "OK", SpeakerID: "a"},
+	}}
+	r, err := d.Group(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Yes.", "“Indeed!”", "(Really?)", `"Sure."`, "OK."}
+	if len(r.Turns) != len(want) {
+		t.Fatalf("got %d turns, want %d", len(r.Turns), len(want))
+	}
+	for i, turn := range r.Turns {
+		if turn.Text != want[i] {
+			t.Errorf("turn %d got %q, want %q", i, turn.Text, want[i])
+		}
+	}
+}
+
+func TestResultActivityJSON(t *testing.T) {
+	source := d.Transcript{RecordingID: "one", Words: []d.Unit{timed("Hello", 0, 1)}}
+	grouped, err := d.Group(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	silent, err := d.Align(source, d.Activity{RecordingID: "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	measured, err := d.Align(source, d.Activity{RecordingID: "one", Intervals: []d.Interval{
+		{SpeakerID: "a", Start: 0, End: 2},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []d.Result{grouped, silent, measured} {
+		data, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored d.Result
+		if err := json.Unmarshal(data, &restored); err != nil {
+			t.Fatal(err)
+		}
+		view := d.FormatOptions{View: d.WhoSpokeWhen}
+		want, err := result.Format(view)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := restored.Format(view)
+		if err != nil || got != want {
+			t.Errorf("timeline after JSON round trip got %q, %v, want %q", got, err, want)
+		}
 	}
 }
 

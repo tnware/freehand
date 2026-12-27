@@ -1,5 +1,25 @@
-// Package diarization relates transcript units and speaker activity within
-// one recording. It has no transport, model, or persistent identity dependency.
+// Package diarization groups words or segments into speaker turns and
+// matches timed transcripts to speaker activity. It works offline on data
+// from any recognizer. For audio uploads, see [go.tnw.sh/freehand/inference].
+//
+// # Building turns
+//
+// Use [Group] when the recognizer already labels speakers. Supply the
+// original [Transcript.Text] and words in reading order. If there are no
+// words, each segment becomes a turn. An empty speaker ID means unknown.
+//
+// Use [Align] when the transcript and speaker activity come from separate
+// sources. Give them the same nonempty RecordingID, time origin, and speaker
+// ID namespace. Times are seconds from the start of the recording. Only
+// unambiguous overlaps fill missing labels. An ID identifies a speaker
+// within one recording and cannot identify that person in other recordings.
+//
+// # Reviewing a transcript
+//
+// Use [Result.Rename] to name a speaker or [Result.Reassign] to correct
+// one turn. Call [Result.Clone] before editing a shared result. Corrections
+// leave the source text, recognition units, and measured activity intact.
+// Choose a view explicitly when calling [Result.Format].
 package diarization
 
 import (
@@ -10,6 +30,8 @@ import (
 	"unicode/utf8"
 )
 
+// Limits apply to one recording. Words and segments share the unit and
+// text budgets. Activity has a separate limit of MaxUnits intervals.
 const (
 	MaxUnits     = 100_000
 	MaxSpeakers  = 64
@@ -74,14 +96,15 @@ type Turn struct {
 }
 
 // Result keeps source units and measured activity independent of corrections.
-// Use Group or Align to construct it and Clone before editing a shared result.
+// Use [Group] or [Align] to construct it and [Result.Clone] before editing.
 type Result struct {
 	RecordingID string `json:"recordingId"`
 	Text        string `json:"text"`
 	Words       []Unit `json:"words"`
 	Segments    []Unit `json:"segments"`
-	// Activity is nil without measured activity data and empty for measured silence.
-	Activity []Interval `json:"activity"`
+	// Activity is nil (omitted in JSON) without measurements. A non-nil
+	// empty slice (an empty JSON array) represents measured silence.
+	Activity []Interval `json:"activity,omitzero"`
 	Speakers []Speaker  `json:"speakers"`
 	Turns    []Turn     `json:"turns"`
 }

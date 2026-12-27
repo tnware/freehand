@@ -39,6 +39,13 @@ type FileTranscriptionCallbacks struct {
 // and also accepts a completed JSON response. It never retries the upload
 // to negotiate streaming.
 //
+// For speaker labels, set Diarization and leave Stream false. Select
+// compatibility.NeMoSpeechV1 with modelprofile.Nemotron35 or
+// modelprofile.ParakeetTDT on a server with a diarizer loaded. A successful
+// response may have text without usable labels. Check
+// [TranscriptionResult.Diarization] before formatting turns. This method
+// never calls [Client.DiarizeFile].
+//
 // Check the error before using the transcript. A stream that fails, times out,
 // or is canceled may leave partial text in the result. For incompatible
 // events, check [FileStreamUnsupportedError.PartialText] instead.

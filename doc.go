@@ -1,6 +1,6 @@
-// Package freehand is a guide to the speech clients and local runtime manager
-// in this module. Import the packages you need. The root has no initialization
-// or client of its own.
+// Package freehand is a guide to transcription, speaker diarization, speech
+// synthesis, text cleanup, and local runtime management. Import the packages
+// you need. The root has no initialization or client of its own.
 //
 // # Choosing a client
 //
@@ -13,6 +13,16 @@
 // PCM16 frames, stop the producer before finishing the session, and wait for
 // the final result before delivering text. [go.tnw.sh/freehand/pcm] provides
 // framing and WAV helpers. The application owns capture and playback.
+//
+// # Identifying speakers in a recording
+//
+// To request a transcript with speaker labels, enable Diarization on
+// FileTranscriptionRequest and leave streaming off. For speaker activity
+// alone, use Client.DiarizeFile. Each call uploads the recording once.
+//
+// Use [go.tnw.sh/freehand/diarization] to work offline. Group builds turns
+// from labeled words or segments. Align matches timed words or segments to
+// separate speaker activity from the same recording.
 //
 // # Choosing a server and model
 //

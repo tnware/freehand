@@ -96,6 +96,9 @@ func (m ResponseMetadata) Reported() bool {
 // A failed [Client.TranscribeFile] call may return partial text for recovery.
 // Only a nil error establishes that the transcript is complete.
 type TranscriptionResult struct {
+	// Diarization holds speaker turns when requested and available.
+	// It is nil for plain text, including when the server omits labels
+	// or its words cannot be matched to Text.
 	Diarization *diarization.Result
 	Text        string
 	Metadata    ResponseMetadata
