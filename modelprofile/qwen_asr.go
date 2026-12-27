@@ -7,7 +7,8 @@ import (
 	"go.tnw.sh/freehand/speechlanguage"
 )
 
-// Qwen3ASR selects Qwen3-ASR on vLLM for recorded or live audio.
+// Qwen3ASR selects Qwen3-ASR. vLLM serves recorded and live audio, llama.cpp
+// recorded audio only.
 const Qwen3ASR ID = "qwen3-asr"
 
 // Model-card language names also identify structured realtime output headers.
@@ -46,6 +47,14 @@ func qwenProfile(role compatibility.Role) Profile {
 		p.Capabilities.FileStreaming = true
 	}
 	return p
+}
+
+// llama.cpp puts context in the model's system turn and removes the language
+// header. It ignores a language hint, so only automatic detection is offered.
+func qwenLlamaProfile() Profile {
+	return Profile{ID: Qwen3ASR, Name: "Qwen3-ASR", Description: "Qwen3-ASR on llama.cpp. Transcribes recordings and audio files, detects the language, and accepts names and terms as context.",
+		Languages:    []speechlanguage.Option{{Code: "auto", Label: "Automatic detection"}},
+		Capabilities: compatibility.Capabilities{FileStreaming: true, TranscriptionPrompt: true, TranscriptionTemperature: true}}
 }
 
 // QwenRealtimeText removes only recognized structured language headers. vLLM

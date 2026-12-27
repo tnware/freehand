@@ -34,8 +34,8 @@ func NewWithHTTPClient(client *http.Client) *Client {
 	return &Client{http: httptransport.SnapshotClient(client)}
 }
 
-// Open validates cfg, connects, and sends the session configuration. NeMo
-// acknowledges configuration before Open returns. vLLM can report a model
+// Open validates cfg, connects, and sends the session configuration. NeMo and
+// llama.cpp acknowledge configuration before Open returns. vLLM can report a model
 // error later through [Session.Failed]. The key is sent only in the upgrade
 // header when cfg selects [AuthenticationModeAPIKey].
 //
@@ -73,6 +73,10 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 	if cfg.AuthenticationMode == AuthenticationModeAPIKey {
 		headers.Set("Authorization", "Bearer "+key)
 	}
+	if cfg.CompatibilityProfile == compatibility.LlamaCPP {
+		// A server with several models picks one from the query.
+		u.RawQuery = url.Values{"model": {cfg.Model}}.Encode()
+	}
 	ctx, cancel := context.WithCancel(parent)
 	setup, stopSetup := context.WithTimeout(ctx, 10*time.Second)
 	defer stopSetup()
@@ -102,6 +106,11 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 		}
 		s.backend = compatibility.VLLM
 		s.modelProfile = cfg.ModelProfile
+	} else if cfg.CompatibilityProfile == compatibility.LlamaCPP {
+		if err := configureLlama(setup, conn); err != nil {
+			return fail(err)
+		}
+		s.backend = compatibility.LlamaCPP
 	} else if err := configureNeMo(setup, conn, cfg, created); err != nil {
 		return fail(err)
 	}

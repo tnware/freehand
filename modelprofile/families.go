@@ -44,3 +44,13 @@ func voxtralProfile() Profile {
 	p.Languages = []speechlanguage.Option{{Code: "auto", Label: "Automatic detection"}}
 	return p
 }
+
+// llama.cpp serves this model through its live connection only.
+func voxtralLlamaProfile() Profile {
+	p := voxtralProfile()
+	p.Description = "Voxtral Mini 4B Realtime on llama.cpp. Writes text while you speak and detects the language. It cannot transcribe audio files."
+	// The model uses 12.5 tokens for a second of audio, text included. The
+	// managed runtime loads it with 8192.
+	p.MaxRealtimeSeconds = 600
+	return p
+}

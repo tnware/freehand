@@ -125,6 +125,7 @@ func options(role Role) []Profile {
 		result = append(result,
 			Profile{ID: NeMoSpeechV1, Label: "NeMo-Speech.cpp", Available: true, Description: "Completed transcription and qualified realtime dictation with the server-loaded speech model; v0.4.0.", Capabilities: Capabilities{ServerLoadedModel: true, LanguageHint: true, Realtime: true}},
 			Profile{ID: WhisperCPP, Label: "whisper.cpp", Available: true, Description: "Completed transcription through the native /inference route. Uses the model already loaded by the server; connection checks use /health. File streaming is unavailable.", Capabilities: Capabilities{ServerLoadedModel: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
+			Profile{ID: LlamaCPP, Label: "llama.cpp", Available: true, Description: "Completed transcription and file streams with audio models such as Qwen3-ASR, and realtime dictation with Voxtral; b13171.", Capabilities: Capabilities{Realtime: true, FileStreaming: true, TypedTranscriptionEvents: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
 			Profile{ID: VLLM, Label: "vLLM", Available: true, Description: "Completed transcription, file streams, and Qwen3-ASR and Voxtral realtime. Context, language, and temperature depend on the model and mode; v0.28.0.", Capabilities: Capabilities{Realtime: true, FileStreaming: true, VLLMTranscriptionEvents: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
 		)
 	case PostProcessing:
