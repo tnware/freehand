@@ -19,6 +19,7 @@ var definitions = []modelDefinition{
 	{Nemotron35, compatibility.Transcription, compatibility.NeMoSpeechV1, nemotronProfile},
 	{Nemotron35, compatibility.Realtime, compatibility.NeMoSpeechV1, nemotronProfile},
 	{ParakeetTDT, compatibility.Transcription, compatibility.NeMoSpeechV1, parakeetProfile},
+	{Nemotron3Diarization, compatibility.Diarization, compatibility.NeMoSpeechV1, nemotronDiarizationProfile},
 	{Sortformer, compatibility.Diarization, compatibility.NeMoSpeechV1, sortformerProfile},
 	{MagpieTTS, compatibility.Speech, compatibility.NeMoSpeechV1, magpieTTSProfile},
 	{Qwen3ASR, compatibility.Transcription, compatibility.VLLM, func() Profile { return qwenProfile(compatibility.Transcription) }},

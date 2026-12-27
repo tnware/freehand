@@ -3,6 +3,7 @@ package inference
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -172,26 +173,67 @@ func TestSpeakerRejectionGuidance(t *testing.T) {
 func TestStandaloneSegments(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
+		model      modelprofile.ID
+		speakers   int
 		ok         bool
 	}{
-		{"silence", `{"segments":[]}`, true},
-		{"missing", `{}`, false},
-		{"null", `{"segments":null}`, false},
-		{"no speaker", `{"segments":[{"start":0,"end":1}]}`, false},
-		{"empty span", `{"segments":[{"start":2,"end":2,"speaker":1}]}`, false},
-		{"over capacity", `{"segments":[{"start":0,"end":2,"speaker":5}]}`, false},
+		{name: "silence", body: `{"segments":[]}`, ok: true},
+		{name: "missing", body: `{}`},
+		{name: "null", body: `{"segments":null}`},
+		{name: "no speaker", body: `{"segments":[{"start":0,"end":1}]}`},
+		{name: "empty span", body: `{"segments":[{"start":2,"end":2,"speaker":1}]}`},
+		{name: "four speakers", body: speakerSegments(4), speakers: 4, ok: true},
+		{name: "over four", body: speakerSegments(5)},
+		{name: "eight speakers", model: modelprofile.Nemotron3Diarization, body: speakerSegments(8), speakers: 8, ok: true},
+		{name: "over eight", model: modelprofile.Nemotron3Diarization, body: speakerSegments(9)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				io.Copy(io.Discard, r.Body)
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Error(err)
+				} else if len(r.MultipartForm.Value) != 0 {
+					t.Errorf("unexpected options: %v", r.MultipartForm.Value)
+				}
 				io.WriteString(w, tc.body)
 			}))
 			defer s.Close()
+			if tc.model == "" {
+				tc.model = modelprofile.Sortformer
+			}
 			req := DiarizationRequest{Endpoint: Endpoint{BaseURL: s.URL, AllowInsecureHTTP: true}, CompatibilityProfile: compatibility.NeMoSpeechV1,
-				ModelProfile: modelprofile.Sortformer, Reader: strings.NewReader("wav"), Size: 3}
-			if _, err := New().DiarizeFile(t.Context(), req); (err == nil) != tc.ok {
-				t.Fatal(err)
+				ModelProfile: tc.model, Filename: "a.wav", Reader: strings.NewReader("wav"), Size: 3}
+			activity, err := New().DiarizeFile(t.Context(), req)
+			if (err == nil) != tc.ok || len(activity.Intervals) != tc.speakers {
+				t.Fatal(activity, err)
 			}
 		})
+	}
+}
+
+func speakerSegments(count int) string {
+	rows := make([]string, count)
+	for n := range rows {
+		rows[n] = fmt.Sprintf(`{"start":%d,"end":%d,"speaker":%d}`, n, n+2, n+1)
+	}
+	return `{"segments":[` + strings.Join(rows, ",") + `]}`
+}
+
+// The combined response does not name its diarizer. Every speaker a qualified
+// companion can report must reach the grouped transcript.
+func TestCombinedTranscriptKeepsEightSpeakers(t *testing.T) {
+	words := make([]string, 8)
+	for n := range words {
+		words[n] = fmt.Sprintf(`{"word":"w%d","start":%d,"end":%d,"speaker":%d}`, n+1, n, n+1, n+1)
+	}
+	result, err := readSpeakerTranscript(t.Context(), strings.NewReader(`{"text":"w1 w2 w3 w4 w5 w6 w7 w8","words":[`+strings.Join(words, ",")+`]}`), modelprofile.Nemotron35, "")
+	if err != nil || result.Diarization == nil || len(result.Diarization.Speakers) != 8 || len(result.Diarization.Turns) != 8 {
+		t.Fatal(result, err)
+	}
+	if turn := result.Diarization.Turns[7]; turn.SpeakerID != "8" || turn.Text != "w8" {
+		t.Fatalf("last speaker was lost: %+v", turn)
+	}
+	out, err := result.Diarization.Format(diarization.FormatOptions{View: diarization.Combined})
+	if err != nil || !strings.HasSuffix(out, "Speaker 8: w8") {
+		t.Fatalf("export = %q, %v", out, err)
 	}
 }

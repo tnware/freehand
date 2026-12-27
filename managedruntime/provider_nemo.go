@@ -18,7 +18,7 @@ func (nemoProvider) newAdapter(root string, source artifact.Source) runtimeAdapt
 }
 func (n nemoProvider) descriptor() ProviderDescriptor {
 	models := make([]Model, 0, len(qualified))
-	for _, id := range []string{"nemotron-3.5", "parakeet-tdt", "magpie-tts", "sortformer"} {
+	for _, id := range []string{"nemotron-3.5", "parakeet-tdt", "magpie-tts", "nemotron-3-diarization", "sortformer"} {
 		m := n.model(id)
 		models = append(models, m)
 	}
@@ -67,8 +67,9 @@ func (nemoProvider) qualify(model string, role compatibility.Role) (Contract, er
 
 // Qualified model metadata; never used by the generic supervisor.
 var qualified = map[string]Model{
-	"sortformer":   {ID: "sortformer", Name: "Streaming Sortformer v2", Description: "Optional speaker labels for up to four speakers on audio files.", Profile: string(modelprofile.Sortformer)},
-	"nemotron-3.5": {ID: "nemotron-3.5", Name: "Nemotron 3.5 Streaming", Description: "Multilingual speech recognition with realtime dictation.", Recommended: true, Realtime: true, Profile: "nemotron-3.5-streaming"},
-	"parakeet-tdt": {ID: "parakeet-tdt", Name: "Parakeet TDT v3", Description: "Multilingual completed speech recognition.", Profile: "parakeet-tdt-v3"},
-	"magpie-tts":   {ID: "magpie-tts", Name: "Magpie TTS Multilingual 357M", Description: "Speech synthesis with the pinned v2607 model, tokenizer and NanoCodec.", Profile: "magpie-tts-multilingual-357m"},
+	"nemotron-3-diarization": {ID: "nemotron-3-diarization", Name: "Nemotron 3 Diarization", Description: "Optional speaker labels for up to eight speakers on audio files.", Recommended: true, Profile: string(modelprofile.Nemotron3Diarization)},
+	"sortformer":             {ID: "sortformer", Name: "Streaming Sortformer v2", Description: "Optional speaker labels for up to four speakers on audio files.", Profile: string(modelprofile.Sortformer)},
+	"nemotron-3.5":           {ID: "nemotron-3.5", Name: "Nemotron 3.5 Streaming", Description: "Multilingual speech recognition with realtime dictation.", Recommended: true, Realtime: true, Profile: "nemotron-3.5-streaming"},
+	"parakeet-tdt":           {ID: "parakeet-tdt", Name: "Parakeet TDT v3", Description: "Multilingual completed speech recognition.", Profile: "parakeet-tdt-v3"},
+	"magpie-tts":             {ID: "magpie-tts", Name: "Magpie TTS Multilingual 357M", Description: "Speech synthesis with the pinned v2607 model, tokenizer and NanoCodec.", Profile: "magpie-tts-multilingual-357m"},
 }

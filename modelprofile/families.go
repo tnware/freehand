@@ -6,14 +6,20 @@ import (
 )
 
 const (
-	Sortformer       ID = "sortformer-4spk-v2"
-	ParakeetTDT      ID = "parakeet-tdt-v3"
-	CohereTranscribe ID = "cohere-transcribe"
-	VoxtralRealtime  ID = "voxtral-realtime"
+	Nemotron3Diarization ID = "nemotron-3-diarization"
+	Sortformer           ID = "sortformer-4spk-v2"
+	ParakeetTDT          ID = "parakeet-tdt-v3"
+	CohereTranscribe     ID = "cohere-transcribe"
+	VoxtralRealtime      ID = "voxtral-realtime"
 )
 
+func nemotronDiarizationProfile() Profile {
+	return Profile{ID: Nemotron3Diarization, Name: "Nemotron 3 Diarization", MaxSpeakers: 8,
+		Description: "Speaker activity for up to eight speakers in one recording."}
+}
+
 func sortformerProfile() Profile {
-	return Profile{ID: Sortformer, Name: "Streaming Sortformer v2",
+	return Profile{ID: Sortformer, Name: "Streaming Sortformer v2", MaxSpeakers: 4,
 		Description: "Speaker activity for up to four speakers in one recording."}
 }
 

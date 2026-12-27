@@ -17,6 +17,15 @@ shares the ASR companion with the standalone route. Readiness also requires
 exactly one additional inventory entry with ID and capability both set to
 `diarization` when the companion is selected.
 
+The same index [defaults to](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/models/index.json#L1-L6)
+and [pins](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/models/index.json#L137-L150)
+NVIDIA's [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization),
+which distinguishes up to eight speakers, under the NVIDIA Open Model License
+(OpenMDW 1.1). The unmodified Q8_0 GGUF is 107,012,128 bytes at revision
+`f667ed73aee57d40cc39428eb768b4fd87a0a29e`. Both diarizers use the same
+`--diar-model` argument, readiness checks and routes. Speaker capacity comes
+from the loaded model, so requests never set a limit.
+
 The [v0.4.0 index](https://github.com/NVIDIA/NeMo-Speech.cpp/blob/0ebf18b708e45a699177cb90814f81217eb0e598/models/index.json#L154-L167)
 pins NVIDIA's [Streaming Sortformer four-speaker v2](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The unmodified

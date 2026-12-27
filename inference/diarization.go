@@ -58,7 +58,7 @@ func (c *Client) DiarizeFile(ctx context.Context, input DiarizationRequest) (dia
 		}
 		for _, segment := range response.Segments {
 			span, err := segment.span()
-			if err != nil || span == nil || segment.Speaker < 1 || segment.Speaker > 4 {
+			if err != nil || span == nil || segment.Speaker < 1 || segment.Speaker > contract.MaxSpeakers {
 				return invalidSpeakerResponse()
 			}
 			activity.Intervals = append(activity.Intervals, diarization.Interval{SpeakerID: strconv.Itoa(segment.Speaker), Span: *span})

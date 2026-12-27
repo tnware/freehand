@@ -30,6 +30,9 @@ type Profile struct {
 	// zero for no known limit. Stop capture in time: a server that runs out of
 	// context ends the session, and its text is then incomplete.
 	MaxRealtimeSeconds int `json:"maxRealtimeSeconds,omitempty"`
+	// MaxSpeakers is how many speakers a diarizer distinguishes in one
+	// recording, or zero for models that do not measure speaker activity.
+	MaxSpeakers int `json:"maxSpeakers,omitempty"`
 }
 
 // Contract retains the backend path/response encoding, but narrows request

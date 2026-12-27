@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 	"go.tnw.sh/freehand/managedruntime/internal/process"
 )
@@ -398,13 +399,18 @@ func (a *nemoAdapter) Start(ctx context.Context, id string) (processHandle, runt
 	return a.startConfigured(ctx, workerConfig{Model: id})
 }
 
+func nemoServes(model string, role compatibility.Role) bool {
+	_, err := (nemoProvider{}).qualify(model, role)
+	return err == nil
+}
+
 func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (processHandle, runtimeEndpoint, error) {
 	id, speechID := cfg.Model, cfg.SpeechModel
-	if cfg.CleanupModel != "" || (cfg.DiarizationModel != "" && cfg.DiarizationModel != "sortformer") {
+	if cfg.CleanupModel != "" || (cfg.DiarizationModel != "" && !nemoServes(cfg.DiarizationModel, compatibility.Diarization)) {
 		return nil, runtimeEndpoint{}, errors.New("Choose a supported companion for the speech model.")
 	}
-	q, ok := qualified[id]
-	if !ok || id == "magpie-tts" || id == "sortformer" {
+	q := qualified[id]
+	if !nemoServes(id, compatibility.Transcription) {
 		return nil, runtimeEndpoint{}, errors.New("Choose a supported managed speech model.")
 	}
 	if speechID != "" && speechID != "magpie-tts" {

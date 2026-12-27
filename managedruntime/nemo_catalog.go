@@ -4,6 +4,11 @@ package managedruntime
 // tokenizer that custom vocabulary needs. Freehand downloads it by revision
 // instead of asking the model manager, which only knows its own index.
 var modelSpecs = map[string]modelSpec{
+	"nemotron-3-diarization": {
+		repo: "nvidia/Nemotron-3-Diarization", revision: "f667ed73aee57d40cc39428eb768b4fd87a0a29e",
+		filename: "Nemotron-3-Diarization.q8_0.gguf",
+		sha256:   "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1", size: 107012128,
+	},
 	"sortformer": {
 		repo: "nvidia/diar_streaming_sortformer_4spk-v2", revision: "5240a64075176943f677d30fa2171c780229f341",
 		filename: "diar_streaming_sortformer_4spk-v2.q8_0.gguf",

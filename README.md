@@ -99,8 +99,10 @@ times produce no new attribution. Existing labels are preserved.
   be matched to the text leave the plain transcript available. Word spans
   describe transcript coverage and can include pauses.
 - **Standalone segmentation** uses `Client.DiarizeFile` with
-  `compatibility.NeMoSpeechV1` and `modelprofile.Sortformer` on a server
-  running the standalone four-speaker model. This separate, explicit upload
+  `compatibility.NeMoSpeechV1` and the profile matching the diarizer on the
+  server: `modelprofile.Nemotron3Diarization` for up to eight speakers or
+  `modelprofile.Sortformer` for up to four. `Profile.MaxSpeakers` reports the
+  limit, and a response beyond it is rejected. This separate, explicit upload
   returns measured, possibly overlapping intervals. Neither client call
   invokes the other. The host decides whether to send audio to a service.
 - **Local edits** use `Rename` with a result-local ID, `Reassign` with a turn
@@ -109,9 +111,11 @@ times produce no new attribution. Existing labels are preserved.
   intact. Format `WordsOnly`, `WhoSpokeWhen` or `Combined` with optional
   timestamps. Clone before editing across ownership boundaries.
 
-For a managed NeMo instance, explicitly download and select the optional
-`sortformer` catalog entry as `Instance.DiarizationModel`. Start the instance
-with its transcription model. Selection changes invalidate the earlier
+For a managed NeMo instance, explicitly download one optional companion and
+select it as `Instance.DiarizationModel`. `nemotron-3-diarization` is
+recommended for new setups. `sortformer` remains available, and an existing
+selection never changes on its own. Start the instance with its transcription
+model. One companion loads at a time. Selection changes invalidate the earlier
 endpoint. The same process supports integrated labels and standalone
 activity. Use `ResolveFor` with `compatibility.Diarization` for the latter. See the
 [pinned API and acquisition notes](managedruntime/testdata/nemo-diarization-source.md).

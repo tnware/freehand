@@ -34,7 +34,7 @@ func WithManagedEndpointFixture(t *testing.T, exercise func(runtimeEndpoint)) {
 	ctx := t.Context()
 	a, calls := managedAdapterFixture(t, root)
 	backend, models, err := a.Inspect(ctx)
-	if err != nil || backend != "cpu" || len(models) != 4 || models[0].Installed {
+	if err != nil || backend != "cpu" || len(models) != 5 || models[0].Installed {
 		t.Fatalf("inspect %s %+v %v", backend, models, err)
 	}
 	if len(*calls) != 0 {
@@ -128,7 +128,7 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 			for n, arg := range args {
 				if arg == "--diar-model" {
 					diarize = true
-					if n+1 >= len(args) || args[n+1] != modelSpecs["sortformer"].path(nemoPath(root)) {
+					if n+1 >= len(args) || (args[n+1] != modelSpecs["sortformer"].path(nemoPath(root)) && args[n+1] != modelSpecs["nemotron-3-diarization"].path(nemoPath(root))) {
 						t.Fatal("unverified diarization path")
 					}
 				}
