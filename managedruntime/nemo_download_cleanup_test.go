@@ -6,6 +6,25 @@ import (
 	"testing"
 )
 
+func TestTokenizerCleanupPreservesUnknownFiles(t *testing.T) {
+	root := t.TempDir()
+	dir := nemoTokenizerDirectory(root)
+	if err := os.MkdirAll(filepath.Join(dir, ".download-123"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".download-not-a-stage", nemoTokenizerMembers[0].name} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clearTokenizerStages(root); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 3 {
+		t.Fatalf("removed unrelated entries: %v %v", entries, err)
+	}
+}
+
 func TestDownloadDiagnosticsCleanupPreservesPartialWeights(t *testing.T) {
 	root := t.TempDir()
 	a := newAdapter(root)

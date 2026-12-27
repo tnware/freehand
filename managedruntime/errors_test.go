@@ -19,7 +19,7 @@ func (a *failingInspection) Inspect(context.Context) (string, []Model, error) {
 }
 
 func TestOperationCauseRemainsPrivate(t *testing.T) {
-	for _, cause := range []error{ErrIntegrity, ErrSupervisorRequired, os.ErrPermission} {
+	for _, cause := range []error{ErrIntegrity, ErrUnsafePath, ErrSupervisorRequired, os.ErrPermission} {
 		t.Run(cause.Error(), func(t *testing.T) {
 			i := Instance{ID: "voice", Name: "Voice", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 			m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{i}})
@@ -33,6 +33,9 @@ func TestOperationCauseRemainsPrivate(t *testing.T) {
 			op, err := m.WaitOperation(t.Context(), i.ID, 0)
 			if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, cause) {
 				t.Fatalf("missing classification: %v", err)
+			}
+			if errors.Is(cause, ErrUnsafePath) && op.Error != ErrUnsafePath.Error() {
+				t.Fatalf("expected storage guidance, got %q", op.Error)
 			}
 			if strings.Contains(fmt.Sprint(err, op, m.GetInstances()), "private-path") {
 				t.Fatal("cause appeared in public output")

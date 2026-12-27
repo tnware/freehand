@@ -43,6 +43,17 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 	}
 }
 
+func TestCacheMissDisclosesOnlyAvailableSource(t *testing.T) {
+	pin := managedruntime.ArtifactRequest{Filename: "engine.zip", URL: "https://example.invalid/engine.zip"}
+	if msg := (&cacheMiss{pin}).Error(); !strings.Contains(msg, pin.URL) {
+		t.Fatal(msg)
+	}
+	pin.URL = ""
+	if msg := (&cacheMiss{pin}).Error(); strings.Contains(msg, "Official source") {
+		t.Fatal(msg)
+	}
+}
+
 func TestOfflineAndUninstalled(t *testing.T) {
 	data, cache := t.TempDir(), t.TempDir()
 	base := []string{"-data", data, "-provider", "whisper-cpp", "-model", "tiny.en"}

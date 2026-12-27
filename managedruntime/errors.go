@@ -23,6 +23,8 @@ var (
 var (
 	// ErrIntegrity means a pinned artifact failed verification.
 	ErrIntegrity = artifact.ErrIntegrity
+	// ErrUnsafePath means the storage path or archive layout failed safety checks.
+	ErrUnsafePath = artifact.ErrUnsafePath
 	// ErrDownload means a built-in HTTP download returned a non-success status.
 	ErrDownload = artifact.ErrDownload
 	// ErrSupervisorRequired means the host omitted RunSupervisor at process entry.

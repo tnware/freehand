@@ -3,9 +3,42 @@ package managedruntime
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
+
+// Tokenizer verification requires the exact pinned file set. An abrupt exit
+// can leave an os.CreateTemp file behind. Only reclaim regular staging files
+// in this exclusively owned directory, never relax verification of extra files.
+func clearTokenizerStages(root string) error {
+	dir := nemoTokenizerDirectory(root)
+	if err := artifact.CheckRoot(dir); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		suffix, ok := strings.CutPrefix(entry.Name(), ".download-")
+		if !ok || !entry.Type().IsRegular() {
+			continue
+		}
+		if _, err := strconv.ParseUint(suffix, 10, 32); err != nil {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // NeMo v0.1.0 app/model_store.cpp:683-749 redirects curl failures to a
 // temporary diagnostic beside the .partial model download. Job cancellation

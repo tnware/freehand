@@ -53,6 +53,7 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 	t.Cleanup(func() { delete(providers, id) })
 	i := Instance{ID: "speech", Name: "Speech", Provider: id, Model: "tiny.en"}
 	closed, calls := 0, 0
+	var sourceErr error
 	model := "corrupt"
 	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{i},
 		OpenArtifact: func(ctx context.Context, r ArtifactRequest) (io.ReadCloser, error) {
@@ -67,6 +68,9 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 				}
 				return trackedStream{bytes.NewReader(data), &closed}, nil
 			case spec.sha256:
+				if sourceErr != nil {
+					return nil, sourceErr
+				}
 				if r.Filename != spec.filename || r.URL != spec.source(FreehandHuggingFace).URL || r.SizeBytes != 7 {
 					return nil, errors.New("wrong model pin")
 				}
@@ -92,6 +96,14 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := ModelRequest{InstanceID: i.ID, Model: i.Model}
+	sourceErr = fmt.Errorf("private source: %w", context.Canceled)
+	err := join(m.DownloadModel(r))
+	op := m.GetInstances()[0].Status.Operation
+	if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, context.Canceled) ||
+		op.Outcome != OutcomeFailed || op.Error == "" || strings.Contains(op.Error, "private source") {
+		t.Fatalf("source cancellation lost its failure: %+v %v", op, err)
+	}
+	sourceErr = nil
 	if err := join(m.DownloadModel(r)); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("corrupt: %v", err)
 	}
@@ -104,7 +116,7 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if calls != 3 || closed != 3 || !m.GetInstances()[0].Status.Models[0].Installed {
+	if calls != 4 || closed != 3 || !m.GetInstances()[0].Status.Models[0].Installed {
 		t.Fatalf("calls=%d closed=%d", calls, closed)
 	}
 }
@@ -130,6 +142,14 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 	}
 	if err := verifyNeMoModel(t.Context(), root, "magpie-tts"); err == nil {
 		t.Fatal("accepted incomplete bundle")
+	}
+	// Simulate abrupt process exit after creating a tokenizer staging file.
+	stale, err := os.CreateTemp(nemoTokenizerDirectory(root), ".download-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stale.Close(); err != nil {
+		t.Fatal(err)
 	}
 	miss = false
 	for _, id := range []string{"magpie-tts", "nemotron-3.5"} {

@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -31,7 +32,11 @@ type cacheMiss struct {
 }
 
 func (e *cacheMiss) Error() string {
-	return fmt.Sprintf("Missing %s in the offline cache. Expected SHA-256 %s (%d bytes).", e.pin.Filename, e.pin.SHA256, e.pin.SizeBytes)
+	msg := fmt.Sprintf("Missing %s in the offline cache. Expected SHA-256 %s (%d bytes).", e.pin.Filename, e.pin.SHA256, e.pin.SizeBytes)
+	if e.pin.URL != "" {
+		msg += " Official source " + e.pin.URL
+	}
+	return msg
 }
 
 func execute(args []string, stdout, stderr io.Writer) int {
@@ -96,13 +101,21 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	if err := run(ctx, options, i, flags.Args(), stdout); err != nil {
 		missing, cacheMissed := errors.AsType[*cacheMiss](err)
+		_, dnsFailed := errors.AsType[*net.DNSError](err)
+		fileErr, fileFailed := errors.AsType[*os.PathError](err)
 		switch {
 		case ctx.Err() != nil:
 			fmt.Fprintln(stderr, ctx.Err())
 		case errors.Is(err, managedruntime.ErrSupervisorRequired):
 			fmt.Fprintln(stderr, managedruntime.ErrSupervisorRequired)
+		case errors.Is(err, managedruntime.ErrUnsafePath):
+			fmt.Fprintln(stderr, managedruntime.ErrUnsafePath)
 		case errors.Is(err, managedruntime.ErrIntegrity):
-			fmt.Fprintln(stderr, "Artifact verification failed. Check the pinned files and installation.")
+			fmt.Fprintln(stderr, "Artifact verification failed. Check the source files. For a damaged installation, run -setup with a fresh -data directory.")
+		case dnsFailed:
+			fmt.Fprintln(stderr, "Cannot resolve the server name. Check DNS or supply an offline cache.")
+		case fileFailed && fileErr.Op == "write" && errors.Is(err, managedruntime.ErrOperationFailed):
+			fmt.Fprintln(stderr, "Cannot write runtime files. Check free space and directory permissions.")
 		case errors.Is(err, managedruntime.ErrDownload):
 			fmt.Fprintln(stderr, "The download server rejected the request. Check connectivity or supply an offline cache.")
 		case errors.Is(err, managedruntime.ErrUnsupported):

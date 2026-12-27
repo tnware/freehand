@@ -18,6 +18,9 @@ import (
 // manager closes successful streams and verifies all bytes before use. The
 // callback and its reads must honor cancellation and may run concurrently
 // across instances. The host owns credentials, redirects and transport policy.
+// The manager gives a runtime bundle one shared deadline of ten minutes times
+// its archive count, including extraction and verification. A model gets 45
+// minutes including its companions. The host may impose shorter limits.
 type ArtifactRequest struct {
 	Filename, URL, SHA256 string
 	SizeBytes             int64

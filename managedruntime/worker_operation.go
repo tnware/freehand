@@ -65,6 +65,9 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		}
 		s.notify()
 		err := work(ctx)
+		// Sample before our own cleanup cancels ctx. A source may have
+		// canceled its own transfer while this operation was still live.
+		canceled := ctx.Err() != nil && errors.Is(err, context.Canceled)
 		// Publish this terminal snapshot before a newly admitted operation's
 		// initial notification, without advertising a terminal-but-busy state.
 		s.publicationMu.Lock()
@@ -82,7 +85,7 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		kind := "none"
 		s.status.Operation.Outcome = OutcomeSucceeded
 		if err != nil {
-			if errors.Is(err, context.Canceled) {
+			if canceled {
 				kind = "cancelled"
 				s.status.Operation.Outcome = OutcomeCancelled
 				if s.process == nil {
@@ -101,6 +104,9 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 				}
 				if errors.Is(err, errCUDAUnavailable) {
 					s.status.Error = errCUDAUnavailable.Error()
+				}
+				if errors.Is(err, ErrUnsafePath) {
+					s.status.Error = ErrUnsafePath.Error()
 				}
 				// Only a non-selected model can be removed without stopping the
 				// active process. Its independent endpoint survives inspection errors.

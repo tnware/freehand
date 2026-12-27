@@ -38,6 +38,8 @@ type operationCompletion struct {
 // A failed operation returns its terminal record and an error matching
 // [ErrOperationFailed] and the underlying cause via errors.Is. The error text
 // is safe to display. Unwrapped causes may contain paths or other private data.
+// Check ErrOperationFailed before context errors. A source may time out or
+// cancel its own transfer while the operation and wait contexts remain live.
 // A canceled operation returns its record and [context.Canceled] while its
 // owner remains active. Canceling ctx stops only the wait. Use [Manager.Cancel]
 // to stop the underlying work. Do not block a Changed callback on a wait.

@@ -41,7 +41,8 @@ type ManagerOptions struct {
 	Logger *slog.Logger
 	// CheckIdle optionally rejects changes that would invalidate in-flight host
 	// requests. Calls can overlap across instances. A host serializing all
-	// mutations with its own requests may omit it.
+	// mutations with its own requests may omit it. This guard receives no
+	// instance ID, so rejecting all changes during active work affects every instance.
 	// The callback must coordinate with request admission: publish active work
 	// before releasing admission, and reject mutations while that work is active.
 	// The host must ResolveFor after admission to obtain a current endpoint lease.

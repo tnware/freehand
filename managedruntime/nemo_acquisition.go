@@ -25,6 +25,9 @@ func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source
 	model := modelSpecs[id]
 	add(model.path(root), model.sha256, model.size)
 	if id == "magpie-tts" {
+		if err := clearTokenizerStages(root); err != nil {
+			return err
+		}
 		add(nemoCodecSpec.path(root), nemoCodecSpec.sha256, nemoCodecSpec.size)
 		for _, member := range nemoTokenizerMembers {
 			add(filepath.Join(nemoTokenizerDirectory(root), member.name), member.sha256, member.size)
