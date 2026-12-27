@@ -24,5 +24,5 @@ This file holds rules only. See [ARCHITECTURE.md](ARCHITECTURE.md) for package o
 ## Pull requests and releases
 
 - Batch small fixes into one pull request. Note any change to the public API, saved IDs, or storage layout.
-- CI runs the Mac tests only when a change can affect them. Every release pull request runs them all, so never merge one before its checks pass.
+- Release PRs that only change the version and changelog rely on the checks run before code landed on main. Wait for the release metadata checks to pass before merging.
 - Don't publish a release unless the maintainer asks.
