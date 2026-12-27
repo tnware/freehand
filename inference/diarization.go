@@ -16,8 +16,10 @@ import (
 )
 
 // DiarizationRequest sends one file to an explicitly selected standalone
-// diarizer. RecordingID is a local correlation key, not sent to the server.
-// Reader has the same borrowing and cancellation contract as TranscribeFile.
+// diarizer. Set Size to the exact positive byte count available from Reader.
+// The caller owns Reader and must unblock any pending read on cancellation,
+// as with [FileTranscriptionRequest]. RecordingID stays local. To use
+// [diarization.Align], supply the same nonempty ID as the timed transcript.
 type DiarizationRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID
@@ -28,8 +30,13 @@ type DiarizationRequest struct {
 	Reader               io.Reader `json:"-"`
 }
 
-// DiarizeFile measures speaker activity without transcription. It does not
-// call TranscribeFile. An integrated ASR server need not offer this route.
+// DiarizeFile measures speaker activity without transcription. Select
+// [compatibility.NeMoSpeechV1] and the server's loaded diarizer,
+// [modelprofile.Nemotron3Diarization] or [modelprofile.Sortformer].
+// Intervals can overlap. An empty list means measured silence.
+//
+// For labeled text in a single upload, use [Client.TranscribeFile] with
+// Diarization enabled instead. A server may support only one of these routes.
 func (c *Client) DiarizeFile(ctx context.Context, input DiarizationRequest) (diarization.Activity, error) {
 	var activity diarization.Activity
 	selected, err := input.Endpoint.snapshot()

@@ -80,13 +80,18 @@ func (r Result) labels() map[string]string {
 }
 
 const (
-	WordsOnly    = "words"
-	Combined     = "combined"
+	// WordsOnly returns the supplied transcript text verbatim, even if empty.
+	WordsOnly = "words"
+	// Combined shows one line per turn with the current speaker label.
+	Combined = "combined"
+	// WhoSpokeWhen lists measured activity, falling back to turn times
+	// only when no activity was supplied. Measured silence yields no lines.
 	WhoSpokeWhen = "activity"
 )
 
-// FormatOptions selects raw text, labelled turns, or time ranges. Timestamps
-// applies only to Combined. Unknown times never default to zero.
+// FormatOptions requires a View of [WordsOnly], [Combined], or [WhoSpokeWhen].
+// Timestamps adds known start times to [Combined]. Unknown times never
+// default to zero.
 type FormatOptions struct {
 	View       string
 	Timestamps bool

@@ -6,15 +6,20 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ErrTextMismatch means the transcript cannot be faithfully divided among its units.
 var ErrTextMismatch = errors.New("transcript units do not match source text")
 
 // Group derives turns from words, or from segments if words are absent.
-// It preserves whitespace and punctuation from Text. When units cannot be
-// reconciled with a nonempty source it returns an error instead of assigning
-// unrecognized speech to an adjacent speaker.
+// Adjacent words from the same speaker share a turn unless a measured
+// pause lasts at least 1.5 seconds. Segment boundaries always start a turn.
+//
+// Supply Text to retain the original spacing and punctuation. The units
+// must match in order and case, with only punctuation or whitespace in
+// the gaps. Otherwise Group returns [ErrTextMismatch]. With no Text, Group
+// joins units with spaces for display and leaves [Result.Text] empty.
 func Group(t Transcript) (Result, error) {
 	r, err := t.snapshot()
 	if err != nil {
@@ -171,29 +176,48 @@ func sourceOffsets(text string, units []Unit) (string, []int, error) {
 		starts[len(units)] = b.Len()
 		return b.String(), starts, nil
 	}
-	gapValid := func(s string) bool {
-		for _, c := range s {
-			if !unicode.IsSpace(c) && !unicode.IsPunct(c) {
-				return false
-			}
-		}
-		return true
-	}
 	cursor := 0
 	for i, u := range units {
 		token := strings.TrimSpace(u.Text)
 		at := strings.Index(text[cursor:], token)
-		if at < 0 || !gapValid(text[cursor:cursor+at]) {
+		if at < 0 {
+			return "", nil, ErrTextMismatch
+		}
+		boundary, ok := gapBoundary(text[cursor : cursor+at])
+		if !ok {
 			return "", nil, ErrTextMismatch
 		}
 		if i > 0 {
-			starts[i] = cursor + at
+			starts[i] = cursor + boundary
 		}
 		cursor += at + len(token)
 	}
-	if !gapValid(text[cursor:]) {
+	if _, ok := gapBoundary(text[cursor:]); !ok {
 		return "", nil, ErrTextMismatch
 	}
 	starts[len(units)] = len(text)
 	return text, starts, nil
+}
+
+// gapBoundary rejects missing speech and returns the byte offset where
+// opening punctuation belongs to the following unit. A straight quote
+// can face either way, so treat it as opening only after whitespace.
+func gapBoundary(gap string) (int, bool) {
+	boundary := 0
+	afterSpace := false
+	for i, r := range gap {
+		if unicode.IsSpace(r) {
+			afterSpace = true
+			continue
+		}
+		if !unicode.IsPunct(r) {
+			return 0, false
+		}
+		opens := unicode.In(r, unicode.Ps, unicode.Pi) || (afterSpace && (r == '"' || r == '\''))
+		if !opens {
+			boundary = i + utf8.RuneLen(r)
+		}
+		afterSpace = false
+	}
+	return boundary, true
 }

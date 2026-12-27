@@ -48,6 +48,15 @@
 // cause, such as [ErrIntegrity], [ErrDownload], [ErrNotInstalled] or
 // [ErrSupervisorRequired]. Keep unwrapped errors out of logs and UI.
 //
+// # Speaker diarization
+//
+// For NeMo speech recognition with speaker labels, download a companion
+// model and set [Instance.DiarizationModel] alongside [Instance.Model].
+// Use "nemotron-3-diarization" for up to eight speakers or "sortformer"
+// for up to four. Resolve the transcription role for labeled text or the
+// diarization role for speaker activity alone. Each role has its own
+// model profile. See [go.tnw.sh/freehand/inference] for both requests.
+//
 // # Using a running server
 //
 // If another controller can change the runtime during active requests,

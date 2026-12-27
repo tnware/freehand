@@ -10,13 +10,14 @@ import (
 // A host can check supported roles before installing anything.
 func ExampleQualify() {
 	instance := managedruntime.Instance{
-		ID:          "voice",
-		Name:        "Local speech",
-		Provider:    managedruntime.NeMoSpeechCPP,
-		Model:       "nemotron-3.5",
-		SpeechModel: "magpie-tts",
+		ID:               "voice",
+		Name:             "Local speech",
+		Provider:         managedruntime.NeMoSpeechCPP,
+		Model:            "nemotron-3.5",
+		SpeechModel:      "magpie-tts",
+		DiarizationModel: "nemotron-3-diarization",
 	}
-	for _, role := range []compatibility.Role{compatibility.Realtime, compatibility.Speech} {
+	for _, role := range []compatibility.Role{compatibility.Realtime, compatibility.Speech, compatibility.Diarization} {
 		id := instance.ModelForRole(role)
 		contract, err := managedruntime.Qualify(instance.Provider, id, role)
 		if err != nil {
@@ -28,6 +29,7 @@ func ExampleQualify() {
 	// Output:
 	// nemotron-3.5 nemotron-3.5-streaming
 	// magpie-tts magpie-tts-multilingual-357m
+	// nemotron-3-diarization nemotron-3-diarization
 }
 
 // A settings editor can stage changes without starting any processes.

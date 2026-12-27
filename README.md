@@ -1,27 +1,45 @@
 # Freehand for Go
 
-Transcribe audio, stream microphone frames, synthesize speech, or run text cleanup from a Go application. Connect to a compatible server or manage a supported local runtime. The [Freehand desktop app](https://github.com/tnware/freehand-stt) is a separate project.
+Transcribe audio, label speakers, stream microphone frames, synthesize speech, or clean up text from Go. Connect to a compatible server or manage a supported local runtime. The [Freehand desktop app](https://github.com/tnware/freehand-stt) is a separate project.
 
-The module is `go.tnw.sh/freehand` and requires Go 1.27. Its API is under development. Pin a [tagged version](https://github.com/tnware/freehand/releases) when available, or a specific commit for unreleased changes.
+The module is `go.tnw.sh/freehand` and requires Go 1.27. Its API is under development. Pin a [tagged version](https://github.com/tnware/freehand/releases) or a specific commit for unreleased changes.
+
+## Try it without a speech server
+
+From a checkout, run the [speaker grouping example](diarization/example_test.go) and the two file examples. They use synthetic data and local HTTP fixtures. No credentials, recordings, or model downloads are needed.
+
+```sh
+go test -v -run '^Example' ./diarization ./inference
+```
+
+Start with [a labeled transcript](inference/example_transcribe_file_test.go) for a single upload or [speaker activity](inference/example_diarize_file_test.go) for time ranges alone. If you already have timed words, see [how to align them with speaker activity](diarization/group_test.go).
+
+## API documentation
+
+Browse the [published Go documentation](https://pkg.go.dev/go.tnw.sh/freehand) or run this in the checkout to see local edits and executable examples in your browser.
+
+```sh
+go doc -http ./diarization
+```
+
+Go starts a local documentation server and may download the renderer on first use. Stop it with Ctrl+C. Use `go doc -http .` for the module guide or `go doc -http ./inference Client.TranscribeFile` for a specific method. Omit `-http` for terminal output.
 
 ## Packages
 
 | Package | Responsibility |
 | --- | --- |
-| [`diarization`](diarization/result.go) | Recording-local speaker activity, timed transcription, alignment, turn corrections and formatting. |
-| [`inference`](inference/doc.go) | Completed and file transcription, streaming file responses, chat completion, buffered speech synthesis, and bounded metadata discovery. |
-| [`realtime`](realtime/doc.go) | Separate NeMo and vLLM realtime protocols, bounded audio delivery, and authoritative final results. |
-| [`managedruntime`](managedruntime/doc.go) | Qualified runtime inventory, explicit installation and model acquisition, readiness, endpoint resolution, and owned process shutdown. |
-| [`compatibility`](compatibility/doc.go) | Explicit server API contracts and supported capabilities. |
-| [`modelprofile`](modelprofile/doc.go) | Model behavior and options intersected with the selected server contract. |
-| [`pcm`](pcm/doc.go) | Bounded PCM framing and WAV helpers; no device access. |
-| [`speechlanguage`](speechlanguage/language.go) | Shared language values and validation. |
+| [`inference`](https://pkg.go.dev/go.tnw.sh/freehand/inference) | Transcribe files, request speaker activity, synthesize speech, send chat requests, or discover models and voices. |
+| [`diarization`](https://pkg.go.dev/go.tnw.sh/freehand/diarization) | Align timed transcripts with speaker activity, correct turns, and format the result offline. |
+| [`realtime`](https://pkg.go.dev/go.tnw.sh/freehand/realtime) | Stream live audio and receive provisional and final transcripts. |
+| [`managedruntime`](https://pkg.go.dev/go.tnw.sh/freehand/managedruntime) | Install engines, acquire models, and start and stop local servers. |
+| [`compatibility`](https://pkg.go.dev/go.tnw.sh/freehand/compatibility) | Check which operations and options a server protocol supports. |
+| [`modelprofile`](https://pkg.go.dev/go.tnw.sh/freehand/modelprofile) | Check how a model works with the selected server and operation. |
+| [`pcm`](https://pkg.go.dev/go.tnw.sh/freehand/pcm) | Frame PCM audio and create or validate WAV files. |
+| [`speechlanguage`](https://pkg.go.dev/go.tnw.sh/freehand/speechlanguage) | Validate language choices and combine detected languages. |
 
 Clients can be imported without runtime management. Runtime management can be used with another inference client. The root package documents the module and has no runtime initialization.
 
 The host owns microphone capture, playback, credentials and coherent request snapshots, preferences and persistence, UI, consent, cleanup fallback, history, and text delivery. This module has no Wails, SQLite, capture-device, hotkey, clipboard, or insertion dependency. Local execution currently uses owned child processes; an in-process inference backend is not implemented.
-
-The links above open the package guides in this checkout. For local API documentation, run `go doc .`, `go doc ./inference Client.TranscribeFile`, or `go doc ./realtime Session`. Public packages include executable examples. Run them locally with `go test -run '^Example' ./...`.
 
 ## Install
 
@@ -31,7 +49,7 @@ From a project with a `go.mod`, add the package you need. For completed transcri
 go get go.tnw.sh/freehand/inference@latest
 ```
 
-For a streaming session, use `go get go.tnw.sh/freehand/realtime@latest`. Go records the selected revision in your module. To choose a specific commit, replace `latest` with its Git hash.
+For a streaming session, use `go get go.tnw.sh/freehand/realtime@latest`. For offline speaker grouping and alignment, use `go get go.tnw.sh/freehand/diarization@latest`. Go records the selected revision in your module. Replace `latest` with a tag or commit to select a specific version. Speaker support starts with `v0.3.0`.
 
 ## Client use
 
@@ -104,7 +122,9 @@ times produce no new attribution. Existing labels are preserved.
   `modelprofile.Sortformer` for up to four. `Profile.MaxSpeakers` reports the
   limit, and a response beyond it is rejected. This separate, explicit upload
   returns measured, possibly overlapping intervals. Neither client call
-  invokes the other. The host decides whether to send audio to a service.
+  invokes the other. A plain transcription has no word timings, so calling
+  both methods does not by itself supply the inputs to `diarization.Align`.
+  Use combined recognition for labels or bring timed units from another source.
 - **Local edits** use `Rename` with a result-local ID, `Reassign` with a turn
   index, and `ResetAssignments`. Empty names restore defaults. Corrections
   keep turn indices, original attribution, measured intervals and source text
