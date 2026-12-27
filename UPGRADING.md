@@ -1,0 +1,12 @@
+# Upgrade notes
+
+What to change in your code when you move to a new version. [CHANGELOG.md](CHANGELOG.md) lists every change, and holds the upgrade notes for 0.1.0.
+
+## 0.4.0
+
+- **Realtime errors.** `Open`, `Options.Validate` and `Session.Wait` now return `*realtime.Error` with a `Kind` and, when the server refused the connection, its HTTP `Status`. Error text has changed, so compare `Kind` with the `realtime.Kind` constants, or use `errors.Is` with `context.Canceled` and `context.DeadlineExceeded`. `realtime.ErrAudioOverflow` is unchanged.
+- **Requests that no longer reach the server.** An empty recording, a chat or speech request without a model, speech without text, and an API key that starts or ends with a space now fail before anything is sent.
+- **File uploads.** An audio file that cannot be read, or whose length differs from `Size`, now reports `invalid_file`. It used to look like a network failure.
+- **Metadata and voice checks.** `ErrorKind` can now be `cancelled`. A canceled check used to report `network` or `response`.
+- **Runtime methods.** Use `Manager.Providers`, `Manager.Instances`, `Manager.BinaryOptions`, `Manager.ApplyInstances` and `Manager.ReserveInstances`. The older names still work but are deprecated.
+- **Runtime error text.** Use `errors.Is` instead of comparing `managedruntime` error text. `Status.Error` and `Operation.Error` still hold full sentences for display.

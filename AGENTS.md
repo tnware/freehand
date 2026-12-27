@@ -24,5 +24,6 @@ This file holds rules only. See [ARCHITECTURE.md](ARCHITECTURE.md) for package o
 ## Pull requests and releases
 
 - Batch small fixes into one pull request. Note any change to the public API, saved IDs, or storage layout.
+- Never edit `CHANGELOG.md`. Release Please writes it. Put upgrade notes in `UPGRADING.md`.
 - Release PRs that only change the version and changelog rely on the checks run before code landed on main. Wait for the release metadata checks to pass before merging.
 - Don't publish a release unless the maintainer asks.
