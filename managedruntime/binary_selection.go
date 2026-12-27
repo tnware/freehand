@@ -65,15 +65,15 @@ func (h binaryHost) option(provider ProviderID, backend string) (option BinaryOp
 	option = BinaryOption{Backend: backend, Supported: supported}
 	switch {
 	case !supported:
-		option.Reason = "No qualified binary is available for this operating system and architecture."
+		option.Reason = "Not available for this computer."
 	case !supportsOSVersion(provider, h.os, h.osVersion):
-		option.Reason = "The pinned binary requires macOS 13.3 or later."
+		option.Reason = "Needs macOS 13.3 or later."
 	case backend == "cpu":
 		option.Available = true
-		option.Reason = "The pinned CPU binary is available on this computer."
+		option.Reason = "Runs on the processor. Works on any computer, but slower than a graphics card."
 	case backend == "metal":
 		option.Available, recommended = true, true
-		option.Reason = "The pinned Metal binary uses the Apple Silicon GPU."
+		option.Reason = "Uses the graphics built into Apple Silicon."
 	case backend == "vulkan":
 		option.Available, recommended = vulkanAvailable(h.graphics), vulkanRecommended(h.graphics)
 		option.Reason = "Vulkan works with AMD, Intel and NVIDIA graphics."
@@ -83,7 +83,7 @@ func (h binaryHost) option(provider ProviderID, backend string) (option BinaryOp
 	default:
 		option.Available = cudaAvailable(recipe, h.gpu)
 		recommended = option.Available
-		option.Reason = "The NVIDIA graphics card and its driver support the pinned CUDA binary."
+		option.Reason = "Uses your NVIDIA graphics card."
 		if !option.Available {
 			option.Reason = "No supported NVIDIA graphics card and driver were found. CUDA needs driver " + strconv.FormatFloat(recipe.minDriver, 'f', 2, 64) + " or later."
 		}
