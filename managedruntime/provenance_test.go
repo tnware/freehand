@@ -29,7 +29,7 @@ func TestModelSourceMatchesRealDirectRequest(t *testing.T) {
 					}
 					return nil, stopped
 				})}
-				err := acquireModel(t.Context(), t.TempDir(), g.specs[model.ID], artifact.HTTPSource(client), nil)
+				err := acquireModel(t.Context(), t.TempDir(), g.files(model.ID), artifact.HTTPSource(client), nil)
 				if !errors.Is(err, stopped) || calls != 1 {
 					t.Fatalf("did not exercise the real request boundary: calls=%d err=%v", calls, err)
 				}
@@ -102,6 +102,12 @@ func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
 				wantSize := spec.size
 				if d.ID == NeMoSpeechCPP {
 					wantSize = nemoModelSize(m.ID)
+				}
+				if speech, ok := llamaProvider.speech[m.ID]; ok && d.ID == LlamaCPP {
+					wantSize += speech.encoder.size
+					if len(m.Source.Companions) != 1 || m.Source.Companions[0].SHA256 != speech.encoder.sha256 {
+						t.Fatalf("audio encoder is not disclosed: %+v", m.Source)
+					}
 				}
 				if got.Repository != spec.repo || got.Revision != spec.revision || got.Filename != spec.filename || got.SHA256 != spec.sha256 || m.SizeBytes != wantSize {
 					t.Fatalf("model source differs from acquisition/verification pins: %+v", got)

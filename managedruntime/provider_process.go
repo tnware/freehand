@@ -16,11 +16,8 @@ type providerProcess struct {
 	process processHandle
 }
 
-func (p *providerProcess) start(ctx context.Context, a runtimeAdapter, model string) (processHandle, runtimeEndpoint, error) {
-	return p.startModels(ctx, a, model, "")
-}
-
-func (p *providerProcess) startModels(ctx context.Context, a runtimeAdapter, model, speechModel string) (processHandle, runtimeEndpoint, error) {
+// start launches the primary model and at most one companion.
+func (p *providerProcess) start(ctx context.Context, a runtimeAdapter, models ...string) (processHandle, runtimeEndpoint, error) {
 	if !p.mu.TryLock() {
 		return nil, runtimeEndpoint{}, errProviderRunning
 	}
@@ -36,14 +33,14 @@ func (p *providerProcess) startModels(ctx context.Context, a runtimeAdapter, mod
 	var proc processHandle
 	var endpoint runtimeEndpoint
 	var err error
-	if speechModel == "" {
-		proc, endpoint, err = a.Start(ctx, model)
+	if len(models) == 1 {
+		proc, endpoint, err = a.Start(ctx, models[0])
 	} else if combined, ok := a.(interface {
 		StartModels(context.Context, string, string) (processHandle, runtimeEndpoint, error)
-	}); ok {
-		proc, endpoint, err = combined.StartModels(ctx, model, speechModel)
+	}); ok && len(models) == 2 {
+		proc, endpoint, err = combined.StartModels(ctx, models[0], models[1])
 	} else {
-		return nil, runtimeEndpoint{}, errors.New("This runtime cannot load a separate speech model.")
+		return nil, runtimeEndpoint{}, errors.New("This runtime cannot load these models together.")
 	}
 	p.process = proc
 	return proc, endpoint, err

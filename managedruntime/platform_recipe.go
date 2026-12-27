@@ -34,6 +34,7 @@ var platformRecipes = map[platformRecipeKey]platformRecipe{
 	{LlamaCPP, "darwin", "amd64", "cpu"}:          llamaRecipe(llamaVersion, "cpu", "macos-x64.tar.gz", "bae9cd399cb4d676a85c736edbc7c0ef4e186a5be615efd0b8d17bdaaff04b86", 12864698),
 	{LlamaCPP, "windows", "amd64", "cpu"}:         llamaRecipe(llamaVersion, "cpu", "win-cpu-x64.zip", "5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef", 25741203),
 	{LlamaCPP, "windows", "amd64", "cuda"}:        llamaRecipe(llamaVersion, "cuda", "win-cuda-12.4-x64.zip", "eeb76673d161f9711eccc069628d922ed2e21447f9204908a8b51c48bf07207b", 377856069),
+	{LlamaCPP, "windows", "amd64", "vulkan"}:      llamaRecipe(llamaVersion, "vulkan", "win-vulkan-x64.zip", "71436f810fce3195ce5f90603184cc14da31f5401c60d1624ef8c723ff74a0cd", 39010051),
 	{WhisperCPP, "windows", "amd64", "cpu"}:       whisperRecipe(whisperVersion, "cpu", "whisper-bin-x64.zip", "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b", 9168428),
 	{WhisperCPP, "windows", "amd64", "cuda"}:      whisperRecipe(whisperVersion, "cuda", "whisper-bin-win-cuda-12.4.0-x64.zip", "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039", 735571214),
 }
@@ -47,14 +48,14 @@ func hostBackends(provider ProviderID) []string {
 	return installableBackends(provider, runtime.GOOS, runtime.GOARCH)
 }
 
-// NeMo selects automatically. Some pinned recipes remain readable solely for
-// existing installations and must not be offered for a fresh installation.
+// NeMo's Apple Silicon CPU recipe remains readable solely for existing
+// installations and must not be offered for a fresh one.
 func installableBackends(provider ProviderID, os, arch string) []string {
 	if provider == NeMoSpeechCPP && os == "darwin" && arch == "arm64" {
 		return []string{"metal"}
 	}
 	backends := []string{}
-	for _, backend := range []string{"cpu", "cuda", "metal"} {
+	for _, backend := range []string{"cpu", "cuda", "metal", "vulkan"} {
 		if _, ok := recipeFor(provider, os, arch, backend); ok {
 			backends = append(backends, backend)
 		}

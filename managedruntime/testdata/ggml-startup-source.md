@@ -40,6 +40,21 @@ native viewer consent/window behavior, or absence of sensitive content. Upstream
 [pause](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/common/log.cpp#L368-L389) flushes the queue only on an orderly exit, so a
 killed process can lose its last messages; an empty tail is not health.
 
+### Speech models and several models behind one port
+
+- [Router start](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/tools/server/server.cpp#L118-L121): a server without `-m` starts one child process per model and forwards requests by the `model` field, or the `model` query parameter for a WebSocket. The launch job owns the children. One selected model still uses `-m`.
+- [Preset merge](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/common/preset.cpp#L136-L140): command-line options overwrite a model's preset. Options that differ per model, such as `ctx-size`, must stay off the command line.
+- [Preset grammar](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/common/preset.cpp#L184-L222): values have no quoting, and `#` or `;` starts a comment anywhere. Paths are therefore relative to the working directory, which children inherit.
+- [Model list](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/tools/server/server-models.cpp#L743-L756): the router also lists models from its download cache. `LLAMA_CACHE`, `HF_HOME` and `HF_HUB_CACHE` point to an empty directory, and readiness requires exactly the selected models.
+- [Model status](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/tools/server/server-models.cpp#L2249-L2273): `/health` succeeds before any model is loaded. Readiness needs `status.value` `loaded` for each one. `status.failed` ends startup at once.
+- [Realtime transcription](https://github.com/ggml-org/llama.cpp/blob/88405c1afe4557e6e90e078650d94d61a3a568aa/tools/server/server-context.cpp#L6145-L6340) needs a model with a streaming encoder. A commit with `final` ends the input.
+
+GPU starts of a speech model send one second of silence through the normal
+request route, because built-in warm-up does not cover it. Vulkan also needs
+`LOCALAPPDATA`: drivers keep compiled code there. Without it, the first
+transcription and the first cleanup after every start took 4 to 5 seconds on an
+NVIDIA RTX 3070 Ti. With it they took about 0.1 seconds from the second start on.
+
 ## whisper.cpp b5907
 
 Verified against tag `b5907`, commit `5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec`.

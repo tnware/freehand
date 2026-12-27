@@ -21,13 +21,32 @@ func installBundle(ctx context.Context, root string, bundle artifact.Bundle, ope
 	return artifact.Install(bounded, root, bundle, open, progress)
 }
 
-func acquireModel(ctx context.Context, root string, s modelSpec, open artifact.Source, progress func(AcquisitionProgress)) error {
-	report := acquisitionReporter{emit: progress}
+func acquireModel(ctx context.Context, root string, files []modelSpec, open artifact.Source, progress func(AcquisitionProgress)) error {
+	var done, total int64
+	for _, s := range files {
+		total += s.size
+	}
+	// Several files report as one download.
+	report := acquisitionReporter{emit: func(p AcquisitionProgress) {
+		if progress == nil {
+			return
+		}
+		if p.TotalBytes > 0 {
+			p.Bytes, p.TotalBytes = done+p.Bytes, total
+		}
+		progress(p)
+	}}
 	report.update(AcquisitionProgress{Phase: "preparing"})
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
-	request := artifact.Request{Filename: s.filename, SHA256: s.sha256, SizeBytes: s.size, URL: s.source(FreehandHuggingFace).URL}
-	return acquireFile(bounded, root, s.path(root), request, open, &report)
+	for _, s := range files {
+		request := artifact.Request{Filename: s.filename, SHA256: s.sha256, SizeBytes: s.size, URL: s.source(FreehandHuggingFace).URL}
+		if err := acquireFile(bounded, root, s.path(root), request, open, &report); err != nil {
+			return err
+		}
+		done += s.size
+	}
+	return nil
 }
 
 // Cache paths and expected pins always come from the provider. Only verified

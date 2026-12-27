@@ -200,6 +200,9 @@ func TestReleasesAreDistinguishable(t *testing.T) {
 		}
 	}
 	for key := range platformRecipes {
+		if key.provider == LlamaCPP && key.backend == "vulkan" {
+			continue // New in this release.
+		}
 		if _, ok := previousRecipes[key]; !ok {
 			t.Fatalf("%+v installations from v0.1.0 are not recognized", key)
 		}

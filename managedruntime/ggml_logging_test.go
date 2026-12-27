@@ -12,7 +12,7 @@ func TestLlamaLoggingArguments(t *testing.T) {
 	}
 	for _, backend := range hostBackends(LlamaCPP) {
 		t.Run(backend, func(t *testing.T) {
-			args, err := llamaProvider.backendArguments("s1-mini", llamaProvider.specs["s1-mini"], t.TempDir(), 1234, backend)
+			args, err := llamaProvider.arguments([]string{"s1-mini"}, t.TempDir(), 1234, backend)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -50,5 +50,20 @@ func TestLlamaLoggingEnvironmentRejectsOverrides(t *testing.T) {
 	}
 	if got := ggmlEnvironment(inherited); !slices.Equal(got, inherited[:5]) {
 		t.Fatal("logging/config/credential overrides escaped the OS environment allowlist")
+	}
+}
+
+func TestGGMLServerEnvironmentPerBackend(t *testing.T) {
+	inherited := []string{"TEMP=C:\\Temp", "LOCALAPPDATA=C:\\Local", "APPDATA=C:\\ForeignUserConfig", "HF_HOME=C:\\ForeignModels", "LLAMA_CACHE=C:\\ForeignModels"}
+	for _, backend := range []string{"cpu", "cuda", "vulkan"} {
+		env := llamaProvider.environment(inherited, t.TempDir(), backend)
+		if slices.Contains(env, inherited[1]) != (backend == "vulkan") {
+			t.Fatalf("%s: only Vulkan needs the driver's cache folder: %q", backend, env)
+		}
+		for _, foreign := range inherited[2:] {
+			if slices.Contains(env, foreign) {
+				t.Fatalf("%s: inherited %q", backend, foreign)
+			}
+		}
 	}
 }

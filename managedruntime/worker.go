@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -13,12 +14,13 @@ import (
 // runtimeEndpoint is the adapter result kept private until the manager qualifies
 // and publishes a ResolvedEndpoint for a specific role and instance generation.
 type runtimeEndpoint struct {
-	Enabled     bool
-	BaseURL     string
-	Model       string
-	SpeechModel string
-	Realtime    bool
-	Profile     string
+	Enabled      bool
+	BaseURL      string
+	Model        string
+	SpeechModel  string
+	CleanupModel string
+	Realtime     bool
+	Profile      string
 }
 
 type runtimeAdapter interface {
@@ -64,7 +66,33 @@ var operationSequence atomic.Uint64
 type workerConfig struct {
 	Model                        string
 	SpeechModel                  string
+	CleanupModel                 string
 	Enabled, Realtime, AutoStart bool
+}
+
+// selected lists every model the server loads.
+func (c workerConfig) selected() []string {
+	ids := []string{c.Model}
+	for _, id := range []string{c.SpeechModel, c.CleanupModel} {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (c workerConfig) installed(models []Model) bool {
+	for _, id := range c.selected() {
+		if !slices.ContainsFunc(models, func(m Model) bool { return m.ID == id && m.Installed }) {
+			return false
+		}
+	}
+	return true
+}
+
+// serves reports whether the endpoint names every selected model.
+func (e runtimeEndpoint) serves(c workerConfig) bool {
+	return e.BaseURL != "" && e.Model != "" && (c.SpeechModel == "" || e.SpeechModel != "") && (c.CleanupModel == "" || e.CleanupModel != "")
 }
 
 func newWorker(root string, p provider, cfg workerConfig, logger *slog.Logger, idle func() error, source artifact.Source) *worker {
@@ -87,6 +115,7 @@ func (s *worker) snapshotLocked() Status {
 	st.Enabled = s.configuration.Enabled
 	st.SelectedModel = s.configuration.Model
 	st.SelectedSpeechModel = s.configuration.SpeechModel
+	st.SelectedCleanupModel = s.configuration.CleanupModel
 	st.Realtime = s.configuration.Realtime
 	st.Models = cloneModels(st.Models)
 	return st
@@ -96,12 +125,13 @@ func (s *worker) snapshotLocked() Status {
 // to the renderer status DTO. Callbacks run outside the state mutex.
 type workerSnapshot struct {
 	Status
-	activeModel       string
-	activeSpeechModel string
+	activeModel        string
+	activeSpeechModel  string
+	activeCleanupModel string
 }
 
 func (s *worker) publicationLocked() workerSnapshot {
-	return workerSnapshot{Status: s.snapshotLocked(), activeModel: s.endpoint.Model, activeSpeechModel: s.endpoint.SpeechModel}
+	return workerSnapshot{Status: s.snapshotLocked(), activeModel: s.endpoint.Model, activeSpeechModel: s.endpoint.SpeechModel, activeCleanupModel: s.endpoint.CleanupModel}
 }
 
 func (s *worker) notify() {
@@ -133,7 +163,7 @@ func (s *worker) liveEndpointLocked() bool {
 	if s.process == nil || !s.endpoint.Enabled {
 		return false
 	}
-	if s.endpoint.BaseURL == "" || s.endpoint.Model == "" || (s.configuration.SpeechModel != "" && s.endpoint.SpeechModel == "") {
+	if !s.endpoint.serves(s.configuration) {
 		return false
 	}
 	select {
@@ -173,7 +203,7 @@ func (s *worker) configureLocked(p workerConfig) processHandle {
 		return nil
 	}
 	s.generation = leaseGeneration.Add(1)
-	if old.Model != p.Model || old.SpeechModel != p.SpeechModel || !p.Enabled {
+	if !slices.Equal(old.selected(), p.selected()) || !p.Enabled {
 		if s.operationCancel != nil {
 			s.operationCancel()
 		}

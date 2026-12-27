@@ -21,13 +21,31 @@ var errWarmup = errors.New("GPU warm-up failed. Try starting the runtime again o
 // One second avoids its short-input early return. See the pinned source
 // evidence in testdata/ggml-startup-source.md. Output is discarded.
 func warmWhisper(ctx context.Context, base string) error {
+	return warmTranscription(ctx, base, "/inference", [][2]string{
+		{"response_format", "json"}, {"language", "en"}, {"detect_language", "false"},
+		{"translate", "false"}, {"temperature", "0"}, {"temperature_inc", "0"},
+		{"best_of", "1"}, {"beam_size", "1"}, {"audio_ctx", "0"}, {"offset_t", "0"},
+		{"duration", "1000"}, {"no_timestamps", "true"}, {"debug_mode", "false"},
+		{"vad", "false"}, {"prompt", ""},
+	})
+}
+
+// One second of silence as the samples the speech servers expect.
+func warmupSamples() []byte { return make([]byte, pcm.SampleRate*2) }
+
+func warmupOrigin(base string) bool {
 	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+	return err == nil && u.Scheme == "http" && u.Hostname() == "127.0.0.1" && u.Port() != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
+}
+
+// warmTranscription sends one short recording to the server just started.
+func warmTranscription(ctx context.Context, base, route string, fields [][2]string) error {
+	if !warmupOrigin(base) {
 		return errWarmup
 	}
 	bounded, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	wav, err := pcm.PCM16WAV(make([]byte, 16000*2), 16000, 1)
+	wav, err := pcm.PCM16WAV(warmupSamples(), pcm.SampleRate, 1)
 	if err != nil {
 		return errWarmup
 	}
@@ -40,13 +58,7 @@ func warmWhisper(ctx context.Context, base string) error {
 	if _, err = file.Write(wav); err != nil {
 		return errWarmup
 	}
-	for _, field := range [][2]string{
-		{"response_format", "json"}, {"language", "en"}, {"detect_language", "false"},
-		{"translate", "false"}, {"temperature", "0"}, {"temperature_inc", "0"},
-		{"best_of", "1"}, {"beam_size", "1"}, {"audio_ctx", "0"}, {"offset_t", "0"},
-		{"duration", "1000"}, {"no_timestamps", "true"}, {"debug_mode", "false"},
-		{"vad", "false"}, {"prompt", ""},
-	} {
+	for _, field := range fields {
 		if err = writer.WriteField(field[0], field[1]); err != nil {
 			return errWarmup
 		}
@@ -54,7 +66,7 @@ func warmWhisper(ctx context.Context, base string) error {
 	if err = writer.Close(); err != nil {
 		return errWarmup
 	}
-	request, err := http.NewRequestWithContext(bounded, http.MethodPost, base+"/inference", &body)
+	request, err := http.NewRequestWithContext(bounded, http.MethodPost, base+route, &body)
 	if err != nil {
 		return errWarmup
 	}

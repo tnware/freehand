@@ -73,7 +73,7 @@ func TestWhisperCatalogCompletedTranscriptionOnly(t *testing.T) {
 			spec := whisperProvider.specs[model.ID]
 			root := t.TempDir()
 			want := []string{"-m", spec.path(root), "--host", "127.0.0.1", "--port", "12345", "--no-gpu", "--no-flash-attn"}
-			if got := whisperProvider.arguments(model.ID, spec, root, 12345); !slices.Equal(got, want) {
+			if got, err := whisperProvider.arguments([]string{model.ID}, root, 12345, "cpu"); err != nil || !slices.Equal(got, want) {
 				t.Fatalf("variant requires an unqualified launch change: %v", got)
 			}
 		})

@@ -18,7 +18,7 @@ type ProviderID string
 // NeMoSpeechCPP identifies the NeMo-Speech.cpp speech server.
 const NeMoSpeechCPP ProviderID = "nemo-speech-cpp"
 
-// LlamaCPP identifies the llama.cpp text cleanup server.
+// LlamaCPP identifies the llama.cpp text cleanup and transcription server.
 const LlamaCPP ProviderID = "llama-cpp"
 
 // WhisperCPP identifies the whisper.cpp transcription server.
@@ -33,21 +33,27 @@ const LegacyInstanceID = "nemo-default"
 
 // Instance is the host's saved runtime selection. Keep ID and Provider stable
 // to preserve the installation. Model is the primary catalog ID. NeMo can also
-// load a SpeechModel for synthesis. AutoStart applies when the manager first
+// load a SpeechModel for synthesis. llama.cpp can load a CleanupModel next to a
+// transcription model, or use a cleanup model as its only Model. AutoStart applies when the manager first
 // inspects the instance and requires all selected models to be installed.
 type Instance struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Provider    ProviderID `json:"provider"`
-	Model       string     `json:"model"`
-	SpeechModel string     `json:"speechModel,omitempty"`
-	AutoStart   bool       `json:"autoStart"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	Provider     ProviderID `json:"provider"`
+	Model        string     `json:"model"`
+	SpeechModel  string     `json:"speechModel,omitempty"`
+	CleanupModel string     `json:"cleanupModel,omitempty"`
+	AutoStart    bool       `json:"autoStart"`
 }
 
-// ModelForRole separates the optional NeMo speech engine from its ASR engine.
+// ModelForRole returns the selected model for one role. It is empty when NeMo
+// has no speech model.
 func (i Instance) ModelForRole(role compatibility.Role) string {
-	if i.Provider == NeMoSpeechCPP && role == compatibility.Speech {
+	switch {
+	case i.Provider == NeMoSpeechCPP && role == compatibility.Speech:
 		return i.SpeechModel
+	case i.CleanupModel != "" && role == compatibility.PostProcessing:
+		return i.CleanupModel
 	}
 	return i.Model
 }
@@ -119,6 +125,17 @@ func ValidateInstance(i Instance) error {
 		}
 		if _, err := p.qualify(i.SpeechModel, compatibility.Speech); err != nil {
 			return err
+		}
+	}
+	if i.CleanupModel != "" {
+		if i.Provider != LlamaCPP {
+			return errors.New("This runtime provider does not support a separate cleanup model.")
+		}
+		if _, err := p.qualify(i.CleanupModel, compatibility.PostProcessing); err != nil {
+			return err
+		}
+		if _, err := p.qualify(i.Model, compatibility.PostProcessing); err == nil {
+			return errors.New("The selected model already provides cleanup.")
 		}
 	}
 	if i.Provider == NeMoSpeechCPP {

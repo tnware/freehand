@@ -65,7 +65,7 @@ func TestGGMLPinnedCUDABundles(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			id := g.models[0].ID
-			args, err := g.backendArguments(id, g.specs[id], a.root, 18080, "cuda")
+			args, err := g.arguments([]string{id}, a.root, 18080, "cuda")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -42,21 +42,19 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 }
 
 // Install asynchronously installs the pinned runtime, reusing a verified
-// installation if present. It also replaces an older or damaged runtime, and
-// llama.cpp and whisper.cpp keep their chosen binary. Downloaded models stay
-// unless the new runtime cannot load them. See [Status].UpdateAvailable. A
-// fresh installation uses CPU for llama.cpp and whisper.cpp. NeMo chooses its
-// own backend. Stop the instance first and wait
+// installation if present. It also replaces an older or damaged runtime and
+// keeps the chosen binary. Downloaded models stay unless the new runtime cannot
+// load them. See [Status].UpdateAvailable. A fresh installation uses CPU for
+// llama.cpp and whisper.cpp, and the recommended binary for NeMo. Stop the instance first and wait
 // for completion with [Manager.WaitOperation] before downloading models.
 func (m *Manager) Install(r InstanceRequest) error {
 	return m.install(r.InstanceID, (*worker).Install)
 }
 
 // InstallBackend asynchronously installs or switches the binary for a stopped
-// llama.cpp or whisper.cpp instance. See [Manager.GetBinaryOptions] for host
-// requirements. Use [Manager.Install] for NeMo.
+// instance. See [Manager.GetBinaryOptions] for host requirements.
 func (m *Manager) InstallBackend(r BackendRequest) error {
-	if r.Backend != "cpu" && r.Backend != "cuda" && r.Backend != "metal" {
+	if !knownBackend(r.Backend) {
 		return errors.New("Choose a supported runtime binary.")
 	}
 	return m.install(r.InstanceID, func(w *worker) error { return w.InstallBackend(r.Backend) })

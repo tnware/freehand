@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,13 +22,14 @@ import (
 type nemoAdapter struct {
 	root          string
 	source        artifact.Source
-	launch        func(context.Context, string, []string, string, []string) (processHandle, error)
+	launch        launchProcess
 	listenerOwner func(int, int) (bool, error)
 	modelClient   func() *http.Client
+	graphics      func() []graphicsAdapter
 }
 
 func newAdapter(root string) *nemoAdapter {
-	return &nemoAdapter{root: root, launch: launchOwned, listenerOwner: process.OwnsListener, modelClient: modelClient}
+	return &nemoAdapter{root: root, launch: launchOwned, listenerOwner: process.OwnsListener, modelClient: modelClient, graphics: hostGraphics}
 }
 
 // NeMo's parser accepts arbitrary NEMO_SPEECH_* configuration, including
@@ -145,42 +147,29 @@ func releaseClient() *http.Client {
 	}}
 }
 
-// Probe driver metadata only, never instantiate an inference backend. CUDA 13
-// requires a recent driver; uncertain/older systems conservatively use CPU.
-func (a *nemoAdapter) chooseBackend(ctx context.Context) string {
-	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
-		return "metal"
-	}
-	if runtime.GOOS != "windows" {
-		return "cpu"
-	}
-	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "nvidia-smi.exe")
-	if !filepath.IsAbs(exe) {
-		return "cpu"
-	}
-	probe, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	p, err := a.launch(probe, exe, []string{"--id=0", "--query-gpu=driver_version,compute_cap", "--format=csv,noheader,nounits"}, a.root, childEnvironment(a.root, os.Environ()))
-	if err != nil || p.Wait(probe) != nil {
-		return "cpu"
-	}
-	for _, line := range strings.Split(string(p.Stdout()), "\n") {
-		parts := strings.Split(line, ",")
-		if len(parts) != 2 {
-			continue
-		}
-		driver, _ := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
-		capability, _ := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
-		if driver >= 581 && capability >= 7.5 {
-			return "cuda"
-		}
-	}
-	return "cpu"
+func (a *nemoAdapter) options(ctx context.Context) (BinaryOptions, error) {
+	return selectBinaryOptions(NeMoSpeechCPP, inspectBinaryHost(ctx, a.launch, a.graphics))
 }
 
 // Install adds the pinned runtime, or replaces an older or damaged one. The old
 // files stay in place until the new ones verify. Models that still work are kept.
+// It picks the recommended backend unless an update can keep the chosen one.
 func (a *nemoAdapter) Install(ctx context.Context, progress func(float64)) (string, error) {
+	backend := ""
+	if marker, err := os.ReadFile(filepath.Join(a.root, "runtime", ".backend")); err == nil {
+		options, err := a.options(ctx)
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(options.Options, func(o BinaryOption) bool { return o.Backend == string(marker) && o.Available }) {
+			backend = string(marker)
+		}
+	}
+	return a.InstallBackend(ctx, backend, progress)
+}
+
+// InstallBackend uses the recommended backend when backend is empty.
+func (a *nemoAdapter) InstallBackend(ctx context.Context, backend string, progress func(float64)) (string, error) {
 	if !(nemoProvider{}).descriptor().Supported {
 		return "", ErrUnsupported
 	}
@@ -191,13 +180,27 @@ func (a *nemoAdapter) Install(ctx context.Context, progress func(float64)) (stri
 		return "", err
 	}
 	installed, err := a.installation(ctx)
-	if err == nil && !installed.outdated() {
+	if err == nil && !installed.outdated() && (backend == "" || backend == installed.backend) {
 		return installed.backend, nil
 	}
 	if err != nil && !os.IsNotExist(err) && !errors.Is(err, artifact.ErrIntegrity) {
 		return "", err
 	}
-	backend := a.chooseBackend(ctx)
+	options, err := a.options(ctx)
+	if err != nil {
+		return "", err
+	}
+	if backend == "" {
+		backend = options.RecommendedBackend
+	} else if !slices.ContainsFunc(options.Options, func(o BinaryOption) bool { return o.Backend == backend && o.Available }) {
+		switch backend {
+		case "cuda":
+			return "", errCUDAUnavailable
+		case "vulkan":
+			return "", errVulkanUnavailable
+		}
+		return "", ErrUnsupported
+	}
 	recipe, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, backend)
 	if !ok {
 		return "", ErrUnsupported
@@ -253,7 +256,7 @@ func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, r
 	if nemoAcquisitionMethod(id) == FreehandHuggingFace {
 		client := a.modelClient()
 		defer client.CloseIdleConnections()
-		return acquireModel(bounded, a.root, release.modelSpec, artifact.HTTPSource(client), report.emit)
+		return acquireModel(bounded, a.root, []modelSpec{release.modelSpec}, artifact.HTTPSource(client), report.emit)
 	}
 	_, pullErr := a.commandProgress(bounded, installed, func() {
 		report.update(nemoModelAcquiredBytes(a.root, id))

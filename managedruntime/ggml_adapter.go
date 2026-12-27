@@ -20,8 +20,9 @@ type ggmlAdapter struct {
 	root          string
 	source        artifact.Source
 	recipe        ggmlProvider
-	launch        func(context.Context, string, []string, string, []string) (processHandle, error)
+	launch        launchProcess
 	listenerOwner func(int, int) (bool, error)
+	graphics      func() []graphicsAdapter
 }
 
 func (a *ggmlAdapter) recheck() error { return artifact.Forget(a.root) }
@@ -53,13 +54,28 @@ func (a *ggmlAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 	}
 	models := a.recipe.descriptor().Models
 	for i := range models {
-		s := a.recipe.specs[models[i].ID]
-		models[i].Installed = s.check(ctx, a.root) == nil
+		models[i].Installed = a.verifyModel(ctx, models[i].ID) == nil
+		models[i].RequiresUpdate = a.needsUpdate(installed, models[i].ID)
 		if ctx.Err() != nil {
 			return "", nil, ctx.Err()
 		}
 	}
 	return installed.backend, models, nil
+}
+
+func (a *ggmlAdapter) verifyModel(ctx context.Context, id string) error {
+	for _, file := range a.recipe.files(id) {
+		if err := file.check(ctx, a.root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// needsUpdate reports a model that is only qualified with the pinned release.
+func (a *ggmlAdapter) needsUpdate(installed ggmlInstallation, id string) bool {
+	_, speech := a.recipe.speech[id]
+	return speech && a.outdated(installed)
 }
 
 // Install adds the pinned runtime, or replaces an older or damaged one. The old
@@ -98,10 +114,8 @@ func (a *ggmlAdapter) InstallBackend(ctx context.Context, backend string, progre
 	if installed, err := a.installation(ctx); err == nil && installed.backend == backend && !a.outdated(installed) {
 		return backend, nil
 	}
-	if backend == "cuda" {
-		if err := a.admitCUDA(ctx); err != nil {
-			return "", err
-		}
+	if err := a.admit(ctx, backend); err != nil {
+		return "", err
 	}
 	if err := installBundle(ctx, a.root, b, a.source, progress); err != nil {
 		return "", err
@@ -126,12 +140,16 @@ func modelClient() *http.Client {
 	return c
 }
 func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(AcquisitionProgress)) error {
-	s, ok := a.recipe.specs[id]
-	if !ok {
+	files := a.recipe.files(id)
+	if len(files) == 0 {
 		return errors.New("Choose a qualified runtime model.")
 	}
-	if _, err := a.installation(ctx); err != nil {
+	installed, err := a.installation(ctx)
+	if err != nil {
 		return err
+	}
+	if a.needsUpdate(installed, id) {
+		return ErrUpdateRequired
 	}
 	open := a.source
 	if open == nil {
@@ -139,11 +157,11 @@ func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 		defer client.CloseIdleConnections()
 		open = artifact.HTTPSource(client)
 	}
-	return acquireModel(ctx, a.root, s, open, progress)
+	return acquireModel(ctx, a.root, files, open, progress)
 }
 func (a *ggmlAdapter) RemoveModel(ctx context.Context, id string) error {
-	s, ok := a.recipe.specs[id]
-	if !ok {
+	files := a.recipe.files(id)
+	if len(files) == 0 {
 		return errors.New("Choose a qualified runtime model.")
 	}
 	if err := ctx.Err(); err != nil {
@@ -153,11 +171,12 @@ func (a *ggmlAdapter) RemoveModel(ctx context.Context, id string) error {
 		return err
 	}
 	// Whisper variants share a revision directory; never delete their siblings.
-	err := os.Remove(s.path(a.root))
-	if os.IsNotExist(err) {
-		return nil
+	for _, file := range files {
+		if err := os.Remove(file.path(a.root)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 func (a *ggmlAdapter) Remove(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
@@ -184,25 +203,31 @@ func ggmlEnvironment(inherited []string) []string {
 	}
 	return env
 }
-func (g ggmlProvider) arguments(model string, s modelSpec, root string, port int) []string {
-	args := []string{"-m", s.path(root), "--host", "127.0.0.1", "--port", strconv.Itoa(port)}
-	if g.id == LlamaCPP {
-		// Normal (non-trace/debug) logs go only to the existing private
-		// bounded stdout/stderr capture. No --log-file/--log-prompts-dir: the
-		// upstream file sink defaults to null, and ggmlEnvironment excludes
-		// logging/config overrides. See testdata/ggml-startup-source.md.
-		return append(args, "--alias", model, "--reasoning", "off", "--no-warmup", "--parallel", "1", "--ctx-size", "4096", "--gpu-layers", "0", "--no-op-offload", "--offline", "--no-ui", "--no-agent", "--no-ui-mcp-proxy", "--log-verbosity", "3", "--log-colors", "on")
+
+// environment adds what a server needs to the allowlisted variables.
+func (g ggmlProvider) environment(inherited []string, root, backend string) []string {
+	env := ggmlEnvironment(inherited)
+	switch backend {
+	case "cuda":
+		env = append(env, "CUDA_VISIBLE_DEVICES=0")
+	case "vulkan":
+		// Graphics drivers keep compiled code here. Without it, the first
+		// requests after every start take seconds.
+		for _, v := range inherited {
+			if key, _, _ := strings.Cut(v, "="); strings.EqualFold(key, "LOCALAPPDATA") {
+				env = append(env, v)
+			}
+		}
 	}
-	return append(args, "--no-gpu", "--no-flash-attn")
-}
-func (g ggmlProvider) endpoint(origin, model string) runtimeEndpoint {
-	base := origin
 	if g.id == LlamaCPP {
-		base += "/v1"
+		// The server lists the models in its download cache. Use an empty one.
+		cache := llamaCache(root)
+		env = append(env, "LLAMA_CACHE="+cache, "HF_HOME="+cache, "HF_HUB_CACHE="+cache)
 	}
-	return runtimeEndpoint{Enabled: true, BaseURL: base, Model: model, Profile: string(g.profile)}
+	return env
 }
-func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base string, port int, model string) error {
+
+func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base string, port int, models ...string) error {
 	client := loopbackClient()
 	defer client.CloseIdleConnections()
 	tick := time.NewTicker(100 * time.Millisecond)
@@ -223,8 +248,11 @@ func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base strin
 		if owner && metadataJSON(ctx, client, base+"/health", &health) == nil && health.Status == "ok" {
 			identity := true
 			if a.recipe.id == LlamaCPP {
-				var models struct{ Data []struct{ ID string } }
-				identity = metadataJSON(ctx, client, base+"/v1/models", &models) == nil && len(models.Data) == 1 && models.Data[0].ID == model
+				ready, err := llamaModelsReady(ctx, client, base, models)
+				if err != nil {
+					return err
+				}
+				identity = ready
 			}
 			// whisper.cpp has no model inventory API. Identity is the exact verified
 			// local file passed to the owned PID, not an invented /v1/models route.
@@ -255,9 +283,19 @@ func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base strin
 	}
 }
 func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runtimeEndpoint, error) {
-	s, ok := a.recipe.specs[id]
-	if !ok {
-		return nil, runtimeEndpoint{}, errors.New("Choose a qualified runtime model.")
+	return a.StartModels(ctx, id, "")
+}
+
+// StartModels also loads a cleanup model unless cleanup is empty.
+func (a *ggmlAdapter) StartModels(ctx context.Context, id, cleanup string) (processHandle, runtimeEndpoint, error) {
+	ids := []string{id}
+	if cleanup != "" {
+		ids = append(ids, cleanup)
+	}
+	for _, id := range ids {
+		if len(a.recipe.files(id)) == 0 {
+			return nil, runtimeEndpoint{}, errors.New("Choose a qualified runtime model.")
+		}
 	}
 	if !a.recipe.descriptor().Supported {
 		return nil, runtimeEndpoint{}, ErrUnsupported
@@ -268,9 +306,17 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 		return nil, runtimeEndpoint{}, err
 	}
 	backend := installed.backend
+	if len(ids) > 1 && a.outdated(installed) {
+		return nil, runtimeEndpoint{}, ErrUpdateRequired
+	}
 	reportStartupProgress(ctx, "verifying_model")
-	if err := s.check(ctx, a.root); err != nil {
-		return nil, runtimeEndpoint{}, err
+	for _, id := range ids {
+		if a.needsUpdate(installed, id) {
+			return nil, runtimeEndpoint{}, ErrUpdateRequired
+		}
+		if err := a.verifyModel(ctx, id); err != nil {
+			return nil, runtimeEndpoint{}, err
+		}
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -278,21 +324,22 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	if backend == "cuda" {
-		if err := a.admitCUDA(ctx); err != nil {
+	if err := a.admit(ctx, backend); err != nil {
+		return nil, runtimeEndpoint{}, err
+	}
+	env := a.recipe.environment(os.Environ(), a.root, backend)
+	directory := filepath.Dir(installed.executable)
+	if len(ids) > 1 {
+		if err := a.recipe.writeLlamaPreset(a.root, directory, ids); err != nil {
 			return nil, runtimeEndpoint{}, err
 		}
 	}
-	args, err := a.recipe.backendArguments(id, s, a.root, port, backend)
+	args, err := a.recipe.arguments(ids, a.root, port, backend)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
-	env := ggmlEnvironment(os.Environ())
-	if backend == "cuda" {
-		env = append(env, "CUDA_VISIBLE_DEVICES=0")
-	}
 	reportStartupProgress(ctx, "launching")
-	p, err := a.launch(runtimeProcessContext(ctx), installed.executable, args, filepath.Dir(installed.executable), env)
+	p, err := a.launch(runtimeProcessContext(ctx), installed.executable, args, directory, env)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
@@ -304,10 +351,9 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 	} else {
 		reportStartupProgress(ctx, "waiting_ready")
 	}
-	err = a.waitReady(bounded, p, base, port, id)
-	if err == nil && backend == "cuda" && a.recipe.id == WhisperCPP {
-		reportStartupProgress(ctx, "warming_up")
-		err = warmWhisper(bounded, base)
+	err = a.waitReady(bounded, p, base, port, ids...)
+	if err == nil && backend != "cpu" {
+		err = a.warm(ctx, bounded, base, id)
 	}
 	if err != nil {
 		p.Kill()
@@ -316,5 +362,18 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 		_ = p.Wait(stop)
 		return p, runtimeEndpoint{}, err
 	}
-	return p, a.recipe.endpoint(base, id), nil
+	return p, a.recipe.endpoint(base, id, cleanup), nil
+}
+
+// warm runs the first request of a GPU speech model, which can take seconds.
+func (a *ggmlAdapter) warm(ctx, bounded context.Context, base, id string) error {
+	if a.recipe.id == WhisperCPP {
+		reportStartupProgress(ctx, "warming_up")
+		return warmWhisper(bounded, base)
+	}
+	if _, ok := a.recipe.speech[id]; !ok {
+		return nil
+	}
+	reportStartupProgress(ctx, "warming_up")
+	return a.recipe.warmLlama(bounded, base, id)
 }
