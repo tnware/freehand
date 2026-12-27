@@ -39,8 +39,8 @@ type Voice struct {
 }
 
 // VoicesResult reports voice discovery for one backend. An empty ErrorKind
-// indicates success. Otherwise it is "unsupported", "model_not_listed", or one
-// of the values in [MetadataResult]. Truncated means additional voices
+// indicates success. Otherwise it is [KindUnsupported], [KindModelNotListed],
+// or one of the values in [MetadataResult]. Truncated means additional voices
 // exceeded the limit.
 //
 // Languages contains supported locales advertised by a NeMo speech model.
@@ -64,11 +64,11 @@ type VoicesResult struct {
 // ListVoices reads voice metadata without loading or invoking a model.
 // Speaches can fall back to a server-wide list when model metadata is
 // unavailable. NeMo returns only model-specific voices. A backend without
-// voice discovery returns "unsupported" in [VoicesResult.ErrorKind].
+// voice discovery returns [KindUnsupported] in [VoicesResult.ErrorKind].
 func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result VoicesResult) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
-		result.ErrorKind = "invalid_settings"
+		result.ErrorKind = KindInvalidSettings
 		return
 	}
 	backend, base, key, model := input.CompatibilityProfile, selected.BaseURL, selected.APIKey, input.Model
@@ -76,18 +76,18 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 	defer func() { result.LatencyMilliseconds = time.Since(start).Milliseconds() }()
 	contract, err := compatibility.Resolve(backend, compatibility.Speech)
 	if err != nil || !contract.Capabilities.VoiceDiscovery {
-		result.ErrorKind = "unsupported"
+		result.ErrorKind = KindUnsupported
 		return
 	}
 	get := func(route string) ([]byte, bool) {
 		target, err := endpoint(base, route)
 		if err != nil {
-			result.ErrorKind = "invalid_url"
+			result.ErrorKind = KindInvalidURL
 			return nil, false
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
-			result.ErrorKind = "invalid_url"
+			result.ErrorKind = KindInvalidURL
 			return nil, false
 		}
 		req.Header.Set("Accept", "application/json")
@@ -101,15 +101,15 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 		result.HTTPStatus = resp.StatusCode
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 		if err != nil {
-			result.ErrorKind = "response"
+			result.ErrorKind = metadataBodyErrorKind(err)
 			return nil, false
 		}
 		if len(body) > maxResponse {
-			result.ErrorKind = "response_too_large"
+			result.ErrorKind = KindResponseTooLarge
 			return nil, false
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			result.ErrorKind = "http"
+			result.ErrorKind = KindHTTP
 			return nil, false
 		}
 		return body, true
@@ -130,7 +130,7 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 				} `json:"data"`
 			}
 			if json.Unmarshal(body, &catalog) != nil || catalog.Data == nil {
-				result.ErrorKind = "response"
+				result.ErrorKind = KindResponse
 				return
 			}
 			for _, m := range catalog.Data {
@@ -158,7 +158,7 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 	// fall back to an unrelated server-wide inventory for the selected model.
 	if backend == compatibility.NeMoSpeechV1 && voices == nil {
 		if result.ErrorKind == "" {
-			result.ErrorKind = "model_not_listed"
+			result.ErrorKind = KindModelNotListed
 		}
 		return
 	}
@@ -172,7 +172,7 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 			Voices []json.RawMessage `json:"voices"`
 		}
 		if json.Unmarshal(body, &list) != nil || list.Voices == nil {
-			result.ErrorKind = "response"
+			result.ErrorKind = KindResponse
 			return
 		}
 		voices = list.Voices
@@ -183,12 +183,12 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 		var v Voice
 		if len(raw) > 0 && raw[0] == '"' {
 			if (backend != compatibility.KokoroFastAPI && backend != compatibility.VLLMOmni && backend != compatibility.NeMoSpeechV1) || json.Unmarshal(raw, &v.ID) != nil {
-				result.ErrorKind = "response"
+				result.ErrorKind = KindResponse
 				result.Voices = nil
 				return
 			}
 		} else if json.Unmarshal(raw, &v) != nil {
-			result.ErrorKind = "response"
+			result.ErrorKind = KindResponse
 			result.Voices = nil
 			return
 		}

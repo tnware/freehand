@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,6 +77,71 @@ func TestChecksReadUnchangedFilesOnce(t *testing.T) {
 	}
 }
 
+// A record that cannot be deleted must stop vouching for files all the same.
+func TestForgetSurvivesUndeletableRecord(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "model.gguf")
+	if err := os.WriteFile(path, []byte("evil"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("good")))
+	record := filepath.Join(root, checksName)
+	files := map[string]checkedFile{"model.gguf": {Size: 4, Modified: info.ModTime().UnixNano(), SHA256: digest}}
+	// A directory with content cannot be removed on any system.
+	blocked := filepath.Join(record, "open")
+	if err := os.MkdirAll(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(root); err == nil {
+		t.Fatal("deleted a blocked record")
+	}
+	if err := os.RemoveAll(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(root, record, files); err != nil {
+		t.Fatal(err)
+	}
+	if err := OpenChecks(root).File(t.Context(), path, 4, digest); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("trusted the old record: %v", err)
+	}
+	// A new record replaces the old one and is trusted again.
+	if err := os.WriteFile(path, []byte("good"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c := OpenChecks(root)
+	if err := c.File(t.Context(), path, 4, digest); err != nil {
+		t.Fatal(err)
+	}
+	c.Save()
+	if len(OpenChecks(root).files) != 1 {
+		t.Fatal("ignored the new record")
+	}
+}
+
+func TestForgetNeverFollowsLinks(t *testing.T) {
+	outside, link := t.TempDir(), filepath.Join(t.TempDir(), "voice")
+	record := filepath.Join(outside, checksName)
+	if err := os.WriteFile(record, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		// Windows lets every user create a junction, but not a symbolic link.
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, outside).CombinedOutput(); err != nil {
+			t.Skipf("cannot create a link: %s", out)
+		}
+	}
+	if err := Forget(link); !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("followed a link: %v", err)
+	}
+	if _, err := os.Stat(record); err != nil {
+		t.Fatalf("deleted a file outside the installation: %v", err)
+	}
+}
+
 func TestInstalledBundleKeepsNoArchive(t *testing.T) {
 	for _, converted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("converted=%t", converted), func(t *testing.T) {
@@ -99,8 +165,17 @@ func TestInstalledBundleKeepsNoArchive(t *testing.T) {
 				open := func(context.Context, Request) (io.ReadCloser, error) {
 					return io.NopCloser(strings.NewReader(string(data))), nil
 				}
+				// One stage was abandoned. The other name is not ours to delete.
+				for _, name := range []string{"123", "keep"} {
+					if err := os.MkdirAll(filepath.Join(root, stagePrefix+name, "bin"), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if err := Install(t.Context(), root, b, open, nil); err != nil {
 					t.Fatal(err)
+				}
+				if kept, err := filepath.Glob(filepath.Join(root, stagePrefix+"*")); err != nil || len(kept) != 1 || filepath.Base(kept[0]) != stagePrefix+"keep" {
+					t.Fatalf("stages after install: %v %v", kept, err)
 				}
 			}
 			if !Resembles(base, b) {

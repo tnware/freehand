@@ -206,6 +206,7 @@ func TestLlamaReadinessNeedsEverySelectedModel(t *testing.T) {
 		"still loading": {inventory: loadedSpeech + `,{"id":"s1-mini","status":{"value":"loading"}}`},
 		"no status":     {inventory: loadedSpeech + `,{"id":"s1-mini"}`},
 		"one missing":   {inventory: loadedSpeech},
+		"listed twice":  {inventory: loadedSpeech + "," + loadedSpeech},
 		"foreign model": {inventory: loadedSpeech + `,{"id":"someone/else","status":{"value":"loaded"}}`},
 		"extra model":   {inventory: loadedSpeech + "," + loadedCleanup + `,{"id":"someone/else","status":{"value":"unloaded"}}`},
 		"failed":        {inventory: loadedSpeech + `,{"id":"s1-mini","status":{"value":"unloaded","exit_code":1,"failed":true}}`, failed: true},

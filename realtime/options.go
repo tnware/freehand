@@ -58,10 +58,10 @@ type Options struct {
 
 // Validate rejects unsupported contracts and unsafe transport values before any
 // network operation. Application-specific ownership and policy remain with the
-// host. A failure is an [Error] of kind "invalid_settings".
+// host. A failure is an [Error] of kind [KindInvalidSettings].
 func (o Options) Validate(key string) error {
 	if err := o.validate(key); err != nil {
-		return &Error{Kind: "invalid_settings", Message: err.Error()}
+		return &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	return nil
 }

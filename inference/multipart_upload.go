@@ -10,15 +10,25 @@ import (
 	"go.tnw.sh/freehand/compatibility"
 )
 
+// progressReader reads the caller's file. It keeps the first problem with the
+// file itself, which the transport would otherwise report as a lost connection.
 type progressReader struct {
-	reader io.Reader
-	total  int64
-	sent   int64
-	onRead func(int64, int64)
+	reader  io.Reader
+	total   int64
+	sent    int64
+	onRead  func(int64, int64)
+	failure *Error
 }
 
 func (r *progressReader) Read(p []byte) (int, error) {
 	n, err := r.reader.Read(p)
+	switch sent := r.sent + int64(n); {
+	case err != nil && err != io.EOF:
+		r.failure = &Error{Kind: KindInvalidFile, Message: "audio file could not be read"}
+	case sent > r.total, err == io.EOF && sent != r.total:
+		r.failure = &Error{Kind: KindInvalidFile, Message: "audio file does not match its stated size"}
+		return 0, r.failure
+	}
 	if n > 0 {
 		r.sent += int64(n)
 		if r.onRead != nil {
@@ -102,7 +112,7 @@ func (f transcriptionForm) contentLength(boundary string, size int64) (int64, er
 		return 0, err
 	}
 	if size > math.MaxInt64-int64(overhead.Len()) {
-		return 0, &Error{Kind: "invalid_file", Message: "multipart request size exceeds supported length"}
+		return 0, &Error{Kind: KindInvalidFile, Message: "multipart request size exceeds supported length"}
 	}
 	return int64(overhead.Len()) + size, nil
 }

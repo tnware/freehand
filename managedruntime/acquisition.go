@@ -2,6 +2,7 @@ package managedruntime
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -60,6 +61,11 @@ func acquireFile(ctx context.Context, root, dest string, pin artifact.Request, o
 	}
 	if err := artifact.VerifyFile(ctx, dest, pin.SizeBytes, pin.SHA256); err == nil {
 		return nil
+	} else if errors.Is(err, artifact.ErrIntegrity) {
+		// Replace a damaged file, but never anything that is not a file.
+		if info, err := os.Lstat(dest); err != nil || !info.Mode().IsRegular() {
+			return artifact.ErrIntegrity
+		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
@@ -67,12 +73,14 @@ func acquireFile(ctx context.Context, root, dest string, pin artifact.Request, o
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
+	// Leftovers only waste space here, so a file that stays is not a failure.
+	_ = clearDownloadStages(dir)
 	body, err := open(ctx, pin)
 	if err != nil {
 		return err
 	}
 	defer body.Close()
-	f, err := os.CreateTemp(dir, ".download-")
+	f, err := os.CreateTemp(dir, downloadStagePrefix)
 	if err != nil {
 		return err
 	}

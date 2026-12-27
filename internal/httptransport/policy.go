@@ -38,8 +38,11 @@ func Join(base, route string) (string, error) {
 	return u.String(), nil
 }
 
+// ValidateKey rejects a key that HTTP would change in transit. Header values
+// lose surrounding spaces and tabs, and the search for a reflected credential
+// needs the exact bytes that were sent.
 func ValidateKey(key string) error {
-	if len(key) > 4096 || !validHeaderValue(key) {
+	if len(key) > 4096 || !validHeaderValue(key) || strings.Trim(key, " \t") != key {
 		return errors.New("credential is invalid")
 	}
 	return nil

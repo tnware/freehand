@@ -10,14 +10,21 @@ import (
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
-// Tokenizer verification requires the exact pinned file set. An abrupt exit
-// can leave an os.CreateTemp file behind. Only reclaim regular staging files
-// in this exclusively owned directory, never relax verification of extra files.
+const downloadStagePrefix = ".download-"
+
+// Tokenizer verification requires the exact pinned file set, so a leftover
+// download must go before the files can verify.
 func clearTokenizerStages(root string) error {
 	dir := nemoTokenizerDirectory(root)
 	if err := artifact.CheckRoot(dir); err != nil {
 		return err
 	}
+	return clearDownloadStages(dir)
+}
+
+// clearDownloadStages removes the os.CreateTemp files that an abrupt exit left
+// in dir. The caller owns dir exclusively and has checked its path.
+func clearDownloadStages(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -26,7 +33,7 @@ func clearTokenizerStages(root string) error {
 		return err
 	}
 	for _, entry := range entries {
-		suffix, ok := strings.CutPrefix(entry.Name(), ".download-")
+		suffix, ok := strings.CutPrefix(entry.Name(), downloadStagePrefix)
 		if !ok || !entry.Type().IsRegular() {
 			continue
 		}

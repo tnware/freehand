@@ -107,10 +107,13 @@ func llamaModelsReady(ctx context.Context, client *http.Client, base string, ids
 		return false, nil
 	}
 	ready := true
+	missing := slices.Clone(ids)
 	for _, model := range models.Data {
-		if !slices.Contains(ids, model.ID) {
+		i := slices.Index(missing, model.ID)
+		if i < 0 {
 			return false, nil
 		}
+		missing = slices.Delete(missing, i, i+1)
 		if model.Status == nil {
 			ready = ready && len(ids) == 1
 			continue

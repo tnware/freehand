@@ -29,14 +29,14 @@ type Endpoint struct {
 
 func (e Endpoint) snapshot() (Endpoint, error) {
 	if _, err := httptransport.ParseEndpoint(e.BaseURL, e.AllowInsecureHTTP); err != nil {
-		return Endpoint{}, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return Endpoint{}, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	if err := httptransport.ValidateKey(e.APIKey); err != nil {
-		return Endpoint{}, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return Endpoint{}, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	headers, err := httptransport.Headers(e.Headers)
 	if err != nil {
-		return Endpoint{}, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return Endpoint{}, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	e.Headers = headers
 	return e, nil

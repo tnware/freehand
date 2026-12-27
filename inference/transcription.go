@@ -31,10 +31,10 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 		return TranscriptionResult{}, err
 	}
 	if len(wav) == 0 {
-		return TranscriptionResult{}, &Error{Kind: "invalid_file", Message: "recording is empty"}
+		return TranscriptionResult{}, &Error{Kind: KindInvalidFile, Message: "recording is empty"}
 	}
 	if len(wav) > 8<<20 {
-		return TranscriptionResult{}, &Error{Kind: "request_too_large", Message: "recording exceeds 8 MiB"}
+		return TranscriptionResult{}, &Error{Kind: KindRequestTooLarge, Message: "recording exceeds 8 MiB"}
 	}
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -61,12 +61,12 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 		return TranscriptionResult{}, responseFailure(err, ctx, "transcription request", "transcription response could not be read")
 	}
 	if len(bodyBytes) > maxResponse {
-		return TranscriptionResult{}, &Error{Kind: "response_too_large", Message: "response exceeds 1 MiB"}
+		return TranscriptionResult{}, &Error{Kind: KindResponseTooLarge, Message: "response exceeds 1 MiB"}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// The peer controls the response body and can reflect Authorization or
 		// transcript data. Preserve only the status code across this boundary.
-		return TranscriptionResult{}, &Error{Kind: "http", Status: resp.StatusCode, Message: "transcription request failed"}
+		return TranscriptionResult{}, &Error{Kind: KindHTTP, Status: resp.StatusCode, Message: "transcription request failed"}
 	}
 	result, err := decodeTranscriptionJSON(bodyBytes, key)
 	if err != nil {
@@ -74,7 +74,7 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 	}
 	text := strings.TrimSpace(result.Text)
 	if key != "" && strings.Contains(text, key) {
-		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+		return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 	}
 	if input.ModelProfile == modelprofile.Nemotron35 {
 		var detected string

@@ -13,7 +13,7 @@ import (
 func prepareTranscription(profile modelprofile.ID, backend compatibility.ID, model, language string, options compatibility.TranscriptionOptions) (compatibility.Contract, string, error) {
 	contract, field, err := modelprofile.PrepareTranscription(profile, backend, language, options)
 	if err != nil {
-		return compatibility.Contract{}, "", &Error{Kind: "invalid_settings", Message: err.Error()}
+		return compatibility.Contract{}, "", &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	if err := requireModel(contract, model, "transcription"); err != nil {
 		return compatibility.Contract{}, "", err
@@ -24,7 +24,7 @@ func prepareTranscription(profile modelprofile.ID, backend compatibility.ID, mod
 // requireModel rejects a missing name unless the server ignores it.
 func requireModel(contract compatibility.Contract, model, task string) error {
 	if !contract.Capabilities.ServerLoadedModel && strings.TrimSpace(model) == "" {
-		return &Error{Kind: "invalid_settings", Message: "choose a " + task + " model"}
+		return &Error{Kind: KindInvalidSettings, Message: "choose a " + task + " model"}
 	}
 	return nil
 }

@@ -69,6 +69,7 @@ func TestSessionReportsFirstFailure(t *testing.T) {
 	}{
 		{kind: "response", event: `{"type":"error"}`},
 		{kind: "malformed_response", event: `not JSON`},
+		{kind: "response_too_large", event: strings.Repeat(" ", MaxTranscriptBytes+4097)},
 		{kind: "cancelled"}, // Last, because it cancels the shared parent.
 	} {
 		t.Run(tc.kind, func(t *testing.T) {

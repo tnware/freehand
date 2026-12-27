@@ -119,6 +119,20 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 	if calls != 4 || closed != 3 || !m.Instances()[0].Status.Models[0].Installed {
 		t.Fatalf("calls=%d closed=%d", calls, closed)
 	}
+	// A damaged file is downloaded again. A killed download leaves its stage.
+	file := spec.path(instanceDirectory(m.directory, i.ID))
+	stage := filepath.Join(filepath.Dir(file), downloadStagePrefix+"123")
+	for _, name := range []string{file, stage} {
+		if err := os.WriteFile(name, []byte("damaged"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := join(m.DownloadModel(r)); err != nil || calls != 5 || !m.Instances()[0].Status.Models[0].Installed {
+		t.Fatalf("damaged model was not replaced: %v calls=%d", err, calls)
+	}
+	if _, err := os.Stat(stage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("abandoned download kept: %v", err)
+	}
 }
 
 func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {

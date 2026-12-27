@@ -47,13 +47,13 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	}
 	contract, speed, err := modelprofile.PrepareSpeech(input.ModelProfile, input.CompatibilityProfile, input.Voice, input.Speed, input.Options)
 	if err != nil {
-		return nil, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return nil, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	if err := requireModel(contract, input.Model, "speech"); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(input.Input) == "" {
-		return nil, &Error{Kind: "invalid_settings", Message: "speech input is empty"}
+		return nil, &Error{Kind: KindInvalidSettings, Message: "speech input is empty"}
 	}
 	request := struct {
 		Language       string  `json:"language,omitempty"`
@@ -95,12 +95,12 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		return nil, &Error{Kind: "http", Status: resp.StatusCode, Message: "speech generation request failed"}
+		return nil, &Error{Kind: KindHTTP, Status: resp.StatusCode, Message: "speech generation request failed"}
 	}
 	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
 	if strings.Contains(contentType, "json") || strings.Contains(contentType, "text/") {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		return nil, &Error{Kind: "unexpected_response", Message: "speech endpoint did not return audio"}
+		return nil, &Error{Kind: KindUnexpectedResponse, Message: "speech endpoint did not return audio"}
 	}
 	audio, err := io.ReadAll(io.LimitReader(resp.Body, maxSpeechResponse+1))
 	if err != nil {
@@ -108,15 +108,15 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	}
 	if len(audio) > maxSpeechResponse {
 		zeroBytes(audio)
-		return nil, &Error{Kind: "response_too_large", Message: "speech audio exceeds 32 MiB"}
+		return nil, &Error{Kind: KindResponseTooLarge, Message: "speech audio exceeds 32 MiB"}
 	}
 	if len(audio) == 0 {
-		return nil, &Error{Kind: "empty_response", Message: "speech endpoint returned no audio"}
+		return nil, &Error{Kind: KindEmptyResponse, Message: "speech endpoint returned no audio"}
 	}
 	resolveStreamedWAVSizes(audio)
 	if err := pcm.ValidatePCM16WAV(audio); err != nil {
 		clear(audio)
-		return nil, &Error{Kind: "unexpected_response", Message: "speech endpoint did not return a complete PCM16 WAV recording"}
+		return nil, &Error{Kind: KindUnexpectedResponse, Message: "speech endpoint did not return a complete PCM16 WAV recording"}
 	}
 	return audio, nil
 }

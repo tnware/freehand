@@ -45,7 +45,7 @@ jobs:
             GOWORK=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           fi
           # Engine recipes and process ownership differ on a Mac. The clients do not.
-          if changed go.mod go.sum managedruntime \
+          if changed go.mod go.sum managedruntime compatibility modelprofile pcm speechlanguage internal/testwait \
             ':(exclude,glob)managedruntime/**/*_windows.go' \
             ':(exclude,glob)managedruntime/**/*_windows_test.go' \
             ':(exclude,glob)**/*.md'; then

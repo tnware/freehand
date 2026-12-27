@@ -53,11 +53,11 @@ func (c *Client) DiarizeFile(ctx context.Context, input DiarizationRequest) (dia
 	}
 	contract, err := modelprofile.Resolve(input.ModelProfile, input.CompatibilityProfile, compatibility.Diarization)
 	if err != nil {
-		return activity, &Error{Kind: "invalid_settings", Message: "choose a supported standalone diarization profile"}
+		return activity, &Error{Kind: KindInvalidSettings, Message: "choose a supported standalone diarization profile"}
 	}
 	activity.RecordingID = input.RecordingID
 	if activity.Validate() != nil {
-		return diarization.Activity{}, &Error{Kind: "invalid_settings", Message: "invalid recording ID"}
+		return diarization.Activity{}, &Error{Kind: KindInvalidSettings, Message: "invalid recording ID"}
 	}
 	form := transcriptionForm{filename: input.Filename, contract: contract.Backend, standalone: true}
 	err = c.uploadFile(ctx, selected, form, input.Reader, input.Size, FileTranscriptionCallbacks{}, func(resp *http.Response) error {
@@ -90,7 +90,7 @@ func (c *Client) DiarizeFile(ctx context.Context, input DiarizationRequest) (dia
 }
 
 func invalidSpeakerResponse() error {
-	return &Error{Kind: "malformed_response", Message: "invalid speaker data in response"}
+	return &Error{Kind: KindMalformedResponse, Message: "invalid speaker data in response"}
 }
 
 func readSpeakerBody(ctx context.Context, r io.Reader) ([]byte, error) {
@@ -99,7 +99,7 @@ func readSpeakerBody(ctx context.Context, r io.Reader) ([]byte, error) {
 		return nil, responseFailure(err, ctx, "speaker analysis", "speaker response could not be read")
 	}
 	if len(b) > maxFileResponse {
-		return nil, &Error{Kind: "response_too_large", Message: "speaker response is too large"}
+		return nil, &Error{Kind: KindResponseTooLarge, Message: "speaker response is too large"}
 	}
 	return b, nil
 }
@@ -179,11 +179,11 @@ func readSpeakerTranscript(ctx context.Context, r io.Reader, profile modelprofil
 	}
 	if key != "" {
 		if strings.Contains(result.Text, key) {
-			return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+			return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 		}
 		for _, word := range response.Words {
 			if strings.Contains(word.Word, key) {
-				return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+				return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 			}
 		}
 	}

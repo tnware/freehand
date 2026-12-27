@@ -80,8 +80,19 @@ func TestOfflineAndUninstalled(t *testing.T) {
 	}{
 		{"uninstalled", []string{"file.wav"}, "-setup"},
 		{"cache miss", []string{"-setup", "-cache", cache}, "offline cache"},
+		// Setup must get past the damage and try to install a good engine.
+		{"damaged engine", []string{"-setup", "-cache", cache}, "offline cache"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "damaged engine" {
+				runtime := filepath.Join(data, "managed-runtimes", "whisper-cpp", "runtime")
+				if err := os.MkdirAll(runtime, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(runtime, ".backend"), []byte("damaged"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			var out, diag bytes.Buffer
 			code := execute(append(base, tc.args...), &out, &diag)
 			if code != 1 || out.Len() != 0 || (!strings.Contains(diag.String(), tc.message) && !strings.Contains(diag.String(), managedruntime.ErrUnsupported.Error())) || strings.Contains(diag.String(), cache) {

@@ -35,7 +35,7 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 		if err := scanner.Err(); err != nil {
 			return partial, responseFailure(err, ctx, "audio file transcription", message)
 		}
-		return partial, &Error{Kind: "response", Message: message}
+		return partial, &Error{Kind: KindResponse, Message: message}
 	}
 	readBytes := 0
 	dataEvents := 0
@@ -44,7 +44,7 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 		line := scanner.Text()
 		readBytes += len(line) + 1
 		if readBytes > maxFileResponse {
-			return TranscriptionResult{}, &Error{Kind: "response_too_large", Message: "transcription response is too large"}
+			return TranscriptionResult{}, &Error{Kind: KindResponseTooLarge, Message: "transcription response is too large"}
 		}
 		if !strings.HasPrefix(line, "data:") {
 			continue
@@ -77,13 +77,19 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 			Duration          json.RawMessage `json:"duration"`
 			ServiceTier       string          `json:"service_tier"`
 			SystemFingerprint string          `json:"system_fingerprint"`
+			Error             json.RawMessage `json:"error"`
 		}
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			// The scanner yields a truncated last line after a read error.
 			if scanner.Err() != nil {
 				return incomplete("transcription stream could not be read")
 			}
-			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
+			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: StreamReasonInvalidEvent, PartialText: accumulated.String()}
+		}
+		// Some servers send an untyped error object. A stream of untyped
+		// segments ends by closing, so the failure must not look like its end.
+		if len(event.Error) != 0 && string(event.Error) != "null" {
+			return incomplete("transcription stream failed")
 		}
 		if completed != nil {
 			switch event.Type {
@@ -102,11 +108,11 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 			}
 			typedStream = true
 			if event.Delta == nil {
-				return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
+				return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: StreamReasonInvalidEvent, PartialText: accumulated.String()}
 			}
 			recognizedEvents++
 			if reflectsCredential(accumulated.String(), *event.Delta, key) {
-				return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+				return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 			}
 			accumulated.WriteString(*event.Delta)
 			if onDelta != nil {
@@ -118,11 +124,11 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 			}
 			typedStream = true
 			if event.Text == nil {
-				return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
+				return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: StreamReasonInvalidEvent, PartialText: accumulated.String()}
 			}
 			recognizedEvents++
 			if key != "" && strings.Contains(*event.Text, key) {
-				return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+				return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 			}
 			completed = event.Text
 			metadata.ResponseID = safePeerString(event.ID, key)
@@ -145,7 +151,7 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 				recognizedEvents++
 				delta := legacySegmentDelta(accumulated.String(), *event.Text)
 				if reflectsCredential(accumulated.String(), delta, key) {
-					return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+					return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 				}
 				accumulated.WriteString(delta)
 				if onDelta != nil {
@@ -158,7 +164,7 @@ func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key str
 		return incomplete("transcription stream could not be read")
 	}
 	if dataEvents > 0 && recognizedEvents == 0 {
-		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "incompatible_sse_contract"}
+		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: StreamReasonIncompatible}
 	}
 	if recognizedEvents == 0 || (typedStream && completed == nil) {
 		return incomplete("transcription stream ended before its final transcript")

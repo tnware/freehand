@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -53,6 +54,9 @@ func TestDarwinRuntimeFixture(t *testing.T) {
 		fmt.Printf("%d\n", l.Addr().(*net.TCPAddr).Port)
 		time.Sleep(time.Minute)
 	case "parent":
+		// Handle an interrupt like a host that shuts down in its own time.
+		// Ignoring it instead would also make the supervisor ignore it.
+		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
 		p, err := launchOwned(t.Context(), os.Args[0], []string{"-test.run=^TestDarwinRuntimeFixture$"}, "", []string{"FREEHAND_RUNTIME_FIXTURE=tree"})
 		if err != nil {
 			os.Exit(2)
@@ -269,6 +273,7 @@ func TestDarwinExitBeforeSupervisorRegistration(t *testing.T) {
 func TestDarwinParentCrashKillsOwnedTree(t *testing.T) {
 	parent := exec.Command(os.Args[0], "-test.run=^TestDarwinRuntimeFixture$")
 	parent.Env = []string{"FREEHAND_RUNTIME_FIXTURE=parent"}
+	parent.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	output, err := parent.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -281,6 +286,11 @@ func TestDarwinParentCrashKillsOwnedTree(t *testing.T) {
 	var pids []int
 	if err = json.NewDecoder(output).Decode(&pids); err != nil || len(pids) != 2 {
 		t.Fatal("parent did not establish its owned tree", err)
+	}
+	// Ctrl+C in a terminal signals the host's whole process group. It must not
+	// take away the supervisor that stops the engine when the host ends.
+	if err = unix.Kill(-parent.Process.Pid, unix.SIGINT); err != nil {
+		t.Fatal(err)
 	}
 	if err = parent.Process.Kill(); err != nil {
 		t.Fatal(err)

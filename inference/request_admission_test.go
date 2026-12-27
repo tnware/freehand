@@ -21,6 +21,8 @@ func TestRequestAdmissionPrecedesTransportAndAudioRead(t *testing.T) {
 		{"URL credentials", inference.Endpoint{BaseURL: "https://private@inference.invalid/v1"}},
 		{"URL query", inference.Endpoint{BaseURL: securityBase + "?private=value"}},
 		{"wrong scheme", inference.Endpoint{BaseURL: "file://inference.invalid/v1"}},
+		// HTTP drops the space, so the reflection check would miss the real key.
+		{"bearer trailing space", inference.Endpoint{BaseURL: securityBase, APIKey: "private "}},
 		{"bearer newline", inference.Endpoint{BaseURL: securityBase, APIKey: "private\nvalue"}},
 		{"authorization override", inference.Endpoint{BaseURL: securityBase, APIKey: securityKey, Headers: map[string]string{"Authorization": "Bearer private"}}},
 		{"secret custom header", inference.Endpoint{BaseURL: securityBase, Headers: map[string]string{"X-API-Key": "private"}}},

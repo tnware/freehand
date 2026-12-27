@@ -132,6 +132,9 @@ func startOwnedProcess(cmd *exec.Cmd) (func(), int, error) {
 	cmd.Args = append([]string{self, supervisorArgument, cmd.Path}, cmd.Args[1:]...)
 	cmd.Path = self
 	cmd.ExtraFiles = []*os.File{lifeRead, readyWrite}
+	// Ctrl+C reaches the whole foreground group. The supervisor must outlive
+	// the host to stop the engine, so give it a group of its own.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = cmd.Start(); err != nil {
 		lifeWrite.Close()
 		return nil, 0, err

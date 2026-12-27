@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 const checksName = ".verified.json"
@@ -25,10 +26,17 @@ type checkedFile struct {
 	SHA256   string `json:"sha256"`
 }
 
-// OpenChecks loads the record for root. A missing or unreadable record means
-// every file is read again.
+// forgotten holds roots whose record could not be deleted, for example because
+// another program had it open. It must not vouch for files until it is replaced.
+var forgotten sync.Map
+
+// OpenChecks loads the record for root. A missing, unreadable, or forgotten
+// record means every file is read again.
 func OpenChecks(root string) *Checks {
 	c := &Checks{root: root, files: map[string]checkedFile{}}
+	if _, ok := forgotten.Load(filepath.Clean(root)); ok {
+		return c
+	}
 	if b, err := readBounded(filepath.Join(root, checksName), maxInstalledBytes); err == nil {
 		if json.Unmarshal(b, &c.files) != nil || c.files == nil {
 			c.files = map[string]checkedFile{}
@@ -37,9 +45,15 @@ func OpenChecks(root string) *Checks {
 	return c
 }
 
-// Forget makes the next check read every file under root again.
+// Forget makes the next check read every file under root again, even if it
+// returns an error.
 func Forget(root string) error {
+	// A link in the path could lead to another program's files.
+	if err := CheckRoot(root); err != nil {
+		return err
+	}
 	if err := os.Remove(filepath.Join(root, checksName)); err != nil && !os.IsNotExist(err) {
+		forgotten.Store(filepath.Clean(root), true)
 		return err
 	}
 	return nil
@@ -94,5 +108,6 @@ func (c *Checks) Save() {
 	}
 	if writeJSON(c.root, filepath.Join(c.root, checksName), c.files) == nil {
 		c.changed = false
+		forgotten.Delete(filepath.Clean(c.root))
 	}
 }

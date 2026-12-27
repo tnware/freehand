@@ -22,7 +22,7 @@ func readVLLMTranscriptionSSE(ctx context.Context, reader io.Reader, key string,
 		if err := scanner.Err(); err != nil {
 			return partial, responseFailure(err, ctx, "audio file transcription", message)
 		}
-		return partial, &Error{Kind: "response", Message: message}
+		return partial, &Error{Kind: KindResponse, Message: message}
 	}
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -85,7 +85,7 @@ func readVLLMTranscriptionSSE(ctx context.Context, reader io.Reader, key string,
 			}
 			delta := *choice.Delta.Content
 			if reflectsCredential(text.String(), delta, key) {
-				return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+				return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 			}
 			text.WriteString(delta)
 			if onDelta != nil && delta != "" {
