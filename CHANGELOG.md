@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/tnware/freehand/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+
+### Features
+
+* add speaker diarization and attribution for audio files ([#13](https://github.com/tnware/freehand/issues/13)) ([913d55b](https://github.com/tnware/freehand/commit/913d55bd4432bf34a7eb31f0a1c3629e578e8a0c))
+
+
+### Bug Fixes
+
+* **managedruntime:** explain failed downloads and engine choices plainly ([0dc91b8](https://github.com/tnware/freehand/commit/0dc91b8bdd4ee5faa3a225b3ba98e971f42236bc))
+
 ## [0.2.0](https://github.com/tnware/freehand/compare/v0.1.0...v0.2.0) (2026-12-27)
 
 
