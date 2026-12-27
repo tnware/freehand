@@ -11,8 +11,6 @@ import (
 
 var ErrUnsafePath = errors.New("Managed speech storage is unsafe. Choose an ordinary local directory without links.")
 
-const maxExpandedBytes uint64 = 1 << 30
-
 // The pinned CUDA release uses Windows separators; CPU uses ZIP separators.
 // Normalize separators only, never clean away traversal or empty components.
 // Validation, duplicate detection, extraction and verification share this name.
@@ -20,12 +18,14 @@ func archiveName(name string) string { return strings.ReplaceAll(name, "\\", "/"
 func archiveDirectory(f *zip.File) bool {
 	return strings.HasSuffix(archiveName(f.Name), "/") || f.FileInfo().IsDir()
 }
+
+// Archives reach this check only after their pinned size and SHA-256 match, so
+// their unpacked size needs no limit.
 func safeArchive(z *zip.ReadCloser) error {
 	if len(z.File) > 2048 {
 		return ErrIntegrity
 	}
 	seen := map[string]bool{}
-	var total uint64
 	for _, f := range z.File {
 		n := strings.TrimSuffix(archiveName(f.Name), "/")
 		if n == "" || strings.ContainsAny(n, ":\x00") || strings.HasPrefix(n, "/") {
@@ -49,10 +49,6 @@ func safeArchive(z *zip.ReadCloser) error {
 		if mode&os.ModeSymlink != 0 || !mode.IsRegular() && !mode.IsDir() {
 			return ErrUnsafePath
 		}
-		if f.UncompressedSize64 > maxExpandedBytes || total > maxExpandedBytes-f.UncompressedSize64 {
-			return ErrIntegrity
-		}
-		total += f.UncompressedSize64
 		if f.UncompressedSize64 > 1<<20 && (f.CompressedSize64 == 0 || f.UncompressedSize64/f.CompressedSize64 > 250) {
 			return ErrIntegrity
 		}

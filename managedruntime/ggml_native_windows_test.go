@@ -42,7 +42,8 @@ func TestGGMLPinnedRuntimeZIPs(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := g.newAdapter(root, nil).(*ggmlAdapter)
-			if err := a.installed(t.Context()); err != nil {
+			installed, err := a.installation(t.Context())
+			if err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -50,7 +51,7 @@ func TestGGMLPinnedRuntimeZIPs(t *testing.T) {
 			model := g.models[0].ID
 			args := g.arguments(model, g.specs[model], root, 18080)
 			if g.id == LlamaCPP {
-				// b10809 arg.cpp emits a LOG_WRN for duplicate flags. Unlike
+				// Upstream arg.cpp emits a LOG_WRN for duplicate flags. Unlike
 				// printf-based help, this catches --log-disable without loading
 				// a model, serving requests, or depending on a startup failure.
 				args = append(args, "--offline")
@@ -71,7 +72,7 @@ func TestGGMLPinnedRuntimeZIPs(t *testing.T) {
 				return paths
 			}
 			before := files()
-			p, err := a.launch(ctx, a.executable(), args, filepath.Dir(a.executable()), ggmlEnvironment(os.Environ()))
+			p, err := a.launch(ctx, installed.executable, args, filepath.Dir(installed.executable), ggmlEnvironment(os.Environ()))
 			if err != nil {
 				t.Fatal(err)
 			}

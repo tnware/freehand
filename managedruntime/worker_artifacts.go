@@ -160,8 +160,10 @@ func (s *worker) DownloadModel(id string) error {
 	if !s.supportsModel(id) {
 		return errors.New("Choose a supported managed speech model.")
 	}
-	if s.GetStatus().UpdateAvailable {
-		return ErrUpdateRequired
+	for _, model := range s.GetStatus().Models {
+		if model.ID == id && model.RequiresUpdate {
+			return ErrUpdateRequired
+		}
 	}
 	return s.runOperation("download", "installing", false, id, func(ctx context.Context) error {
 		if err := s.adapter.Pull(ctx, id, func(p AcquisitionProgress) { s.acquisitionProgress(ctx, p) }); err != nil {

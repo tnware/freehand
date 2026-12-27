@@ -42,10 +42,11 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 }
 
 // Install asynchronously installs the pinned runtime, reusing a verified
-// installation if present. For NeMo it also replaces an older or damaged
-// runtime. Downloaded models stay unless the new runtime cannot load them. See
-// [Status].UpdateAvailable. A fresh installation uses CPU for llama.cpp and
-// whisper.cpp. NeMo chooses its own backend. Stop the instance first and wait
+// installation if present. It also replaces an older or damaged runtime, and
+// llama.cpp and whisper.cpp keep their chosen binary. Downloaded models stay
+// unless the new runtime cannot load them. See [Status].UpdateAvailable. A
+// fresh installation uses CPU for llama.cpp and whisper.cpp. NeMo chooses its
+// own backend. Stop the instance first and wait
 // for completion with [Manager.WaitOperation] before downloading models.
 func (m *Manager) Install(r InstanceRequest) error {
 	return m.install(r.InstanceID, (*worker).Install)
@@ -115,7 +116,8 @@ func (m *Manager) Remove(r InstanceRequest) error { return m.operation(r.Instanc
 
 // DownloadModel asynchronously acquires and verifies one model and any
 // required companion files. The runtime must be installed and stopped. If the
-// runtime has an update, it returns [ErrUpdateRequired].
+// model needs a newer runtime, it returns [ErrUpdateRequired]. See
+// [Model].RequiresUpdate.
 // Downloading a model leaves the instance's saved selection unchanged.
 func (m *Manager) DownloadModel(r ModelRequest) error {
 	return m.operation(r.InstanceID, func(w *worker) error { return w.DownloadModel(r.Model) })
