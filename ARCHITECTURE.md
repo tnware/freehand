@@ -24,7 +24,7 @@ The contracts never import clients or runtime management. Clients never import r
 Keep related methods in the same package when they share one mutable owner. Split large files by responsibility rather than exporting locks or mutable implementation state to manufacture subpackages.
 
 - Runtime manager files separate inventory transactions, operation admission, and lifecycle. Worker files separate snapshots/state, asynchronous operation execution, artifacts, process lifetime, and shutdown. The manager and each worker remain their respective synchronization owners.
-- Model profiles separate definitions, enumeration, resolution, and validation. Model-specific behavior stays in named model files. Server contracts and model restrictions remain distinct.
+- The private model definition table pairs each role with its backend restriction and a fresh profile builder. Catalog enumeration and request validation share these rows. Model-specific behavior stays in named model files. Server contracts and model restrictions remain distinct.
 - Inference files separate operation orchestration from multipart upload and response decoding. Realtime files separate session ownership and handshake from the distinct NeMo/vLLM wire implementations.
 - Keep platform variants beside the capability they implement. Keep tests beside their owner; use the root suite only for module-wide boundaries.
 
@@ -36,7 +36,7 @@ Clients own reusable transport configuration. Request values capture endpoint, c
 
 A realtime session owns its frame consumer and completion signals. The host receives a narrow audio producer and receive-only notifications. The host stops capture before closing its producer. Partial text remains provisional until a protocol produces an authoritative final.
 
-Runtime snapshots are detached values, including nested model sources, companion files, contracts, and behavior metadata. Admission success means an operation was accepted; snapshots carry its terminal result. Runtime callbacks may run on caller or background goroutines and must obey the documented reentrancy restrictions; hosts marshal presentation work onto their UI thread. Saved IDs, installation paths, and provenance values remain compatibility contracts even when private Go identifiers change.
+Runtime snapshots are detached values, including nested model sources, companion files, contracts, and behavior metadata. Admission success means an operation was accepted. Snapshots and a per-operation completion channel carry the terminal result. A waiter captures the completion record under the worker mutex and releases the lock before blocking. A later operation cannot overwrite that waiter's result. Runtime callbacks may run on caller or background goroutines and must obey the documented reentrancy restrictions; hosts marshal presentation work onto their UI thread. Saved IDs, installation paths, and provenance values remain compatibility contracts even when private Go identifiers change.
 
 ## Host boundary
 
