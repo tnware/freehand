@@ -44,12 +44,8 @@ jobs:
           if changed .github/workflows; then
             GOWORK=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           fi
-          # A release PR only edits the version and changelog, but publishes
-          # everything merged since the last one.
-          if changed .release-please-manifest.json; then
-            systems="$everything"
           # Engine recipes and process ownership differ on a Mac. The clients do not.
-          elif changed go.mod go.sum managedruntime \
+          if changed go.mod go.sum managedruntime \
             ':(exclude,glob)managedruntime/**/*_windows.go' \
             ':(exclude,glob)managedruntime/**/*_windows_test.go' \
             ':(exclude,glob)**/*.md'; then
@@ -59,7 +55,7 @@ jobs:
             ':(exclude,glob)*.md' ':(exclude,glob)**/README.md' \
             ':(exclude).github/pull_request_template.md' \
             ':(exclude,glob).github/workflows/*.yml' ':(exclude,glob).github/workflows/*.yaml' \
-            ':(exclude)release-please-config.json'; then
+            ':(exclude)release-please-config.json' ':(exclude).release-please-manifest.json'; then
             systems="[$linux_windows]"
           else
             systems='[]'
