@@ -6,7 +6,7 @@ func newTestWorker(t *testing.T, autoStart bool) *worker {
 	t.Helper()
 	return newWorker(t.TempDir(), providers[NeMoSpeechCPP], workerConfig{
 		Model: "nemotron-3.5", Realtime: true, Enabled: autoStart, AutoStart: autoStart,
-	}, nil, nil)
+	}, nil, nil, nil)
 }
 
 func resolveWorker(w *worker) (runtimeEndpoint, error) {

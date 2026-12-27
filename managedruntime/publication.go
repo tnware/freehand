@@ -47,7 +47,7 @@ func ReserveInstances(m *Manager, next []Instance) (*InventoryReservation, error
 	if err == nil && m.checkIdle != nil {
 		if err = m.checkIdle(); err != nil {
 			r.Finish(false)
-			return nil, err
+			return nil, &hostError{"Could not change managed runtimes. Finish active work and try again.", err}
 		}
 	}
 	return r, err
@@ -56,6 +56,9 @@ func ReserveInstances(m *Manager, next []Instance) (*InventoryReservation, error
 func (m *Manager) reserveLocked(next []Instance, joinable bool) (*InventoryReservation, error) {
 	if err := m.admitLocked(); err != nil {
 		return nil, err
+	}
+	if len(m.admitting) != 0 {
+		return nil, ErrBusy
 	}
 	if err := m.validateUpdateLocked(next); err != nil {
 		return nil, err

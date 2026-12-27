@@ -87,7 +87,7 @@ func TestCUDADriverFailureOffersCPURecovery(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("Windows CUDA recipe")
 	}
-	w := newWorker(t.TempDir(), llamaProvider, workerConfig{Model: "s1-mini"}, nil, nil)
+	w := newWorker(t.TempDir(), llamaProvider, workerConfig{Model: "s1-mini"}, nil, nil, nil)
 	if !w.status.Supported {
 		t.Skip("Windows x64 provider")
 	}

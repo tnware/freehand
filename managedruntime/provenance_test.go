@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
 type provenanceTransport func(*http.Request) (*http.Response, error)
@@ -29,7 +31,7 @@ func TestModelSourceMatchesRealDirectRequest(t *testing.T) {
 					}
 					return nil, stopped
 				})}
-				err := acquireModel(t.Context(), t.TempDir(), g.specs[model.ID], client, nil)
+				err := acquireModel(t.Context(), t.TempDir(), g.specs[model.ID], artifact.HTTPSource(client), nil)
 				if !errors.Is(err, stopped) || calls != 1 {
 					t.Fatalf("did not exercise the real request boundary: calls=%d err=%v", calls, err)
 				}

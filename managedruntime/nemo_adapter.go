@@ -20,6 +20,7 @@ import (
 
 type nemoAdapter struct {
 	root          string
+	source        artifact.Source
 	launch        func(context.Context, string, []string, string, []string) (processHandle, error)
 	listenerOwner func(int, int) (bool, error)
 }
@@ -196,13 +197,11 @@ func (a *nemoAdapter) Install(ctx context.Context, progress func(float64)) (stri
 		return "", err
 	}
 	selected := a.chooseAsset(ctx)
-	client := releaseClient()
-	defer client.CloseIdleConnections()
 	recipe, ok := recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, selected.Backend)
 	if !ok {
 		return "", ErrUnsupported
 	}
-	if err := artifact.Install(ctx, a.root, recipe.Bundle, client, progress); err != nil {
+	if err := installBundle(ctx, a.root, recipe.Bundle, a.source, progress); err != nil {
 		return "", err
 	}
 	if err := artifact.Verify(ctx, filepath.Join(a.root, "runtime"), recipe.Bundle); err != nil {
@@ -235,6 +234,9 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	}
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
+	if a.source != nil {
+		return acquireNeMoFiles(bounded, a.root, id, a.source, &report)
+	}
 	_, pullErr := a.commandProgress(bounded, func() {
 		report.update(nemoModelAcquiredBytes(a.root, id))
 	}, "--json", "model", "pull", spec.repo)

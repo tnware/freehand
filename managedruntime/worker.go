@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
 // runtimeEndpoint is the adapter result kept private until the manager qualifies
@@ -65,10 +67,14 @@ type workerConfig struct {
 	Enabled, Realtime, AutoStart bool
 }
 
-func newWorker(root string, p provider, cfg workerConfig, logger *slog.Logger, idle func() error) *worker {
+func newWorker(root string, p provider, cfg workerConfig, logger *slog.Logger, idle func() error, source artifact.Source) *worker {
 	d := p.descriptor()
-	return &worker{configuration: cfg, provider: p, adapter: p.newAdapter(root), providerProcess: &providerProcess{}, logger: logger, checkIdle: idle, generation: leaseGeneration.Add(1),
-		status: Status{Supported: d.Supported, State: "not_installed", Version: d.Version, Progress: -1, Models: []Model{}}}
+	return &worker{
+		configuration: cfg, provider: p, adapter: p.newAdapter(root, source),
+		providerProcess: &providerProcess{}, logger: logger, checkIdle: idle,
+		generation: leaseGeneration.Add(1),
+		status:     Status{Supported: d.Supported, State: "not_installed", Version: d.Version, Progress: -1, Models: []Model{}},
+	}
 }
 
 func (s *worker) GetStatus() Status { s.mu.Lock(); defer s.mu.Unlock(); return s.snapshotLocked() }
@@ -152,8 +158,10 @@ func (s *worker) admitLocked() error {
 }
 
 func (s *worker) idle() error {
-	if s.checkIdle != nil && s.checkIdle() != nil {
-		return errors.New("Finish active speech work before changing the managed runtime.")
+	if s.checkIdle != nil {
+		if err := s.checkIdle(); err != nil {
+			return &hostError{"Finish active speech work before changing the managed runtime.", err}
+		}
 	}
 	return nil
 }

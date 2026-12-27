@@ -2,11 +2,13 @@ package managedruntime
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"slices"
 	"sync"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
 // ManagerOptions connects runtime ownership to the host without depending on
@@ -14,7 +16,13 @@ import (
 type ManagerOptions struct {
 	// Directory is an absolute host-owned data directory. Installation and model
 	// operations reject links, reparse points, and unsafe directory ancestors.
+	// The host must give one manager exclusive access to its installation
+	// directories through shutdown. There is no cross-process lock.
 	Directory string
+	// OpenArtifact optionally supplies every missing pinned archive and model
+	// file during explicit setup. With a source configured there is no fallback
+	// to built-in downloads. See [ArtifactRequest] for the callback contract.
+	OpenArtifact func(context.Context, ArtifactRequest) (io.ReadCloser, error)
 	// Instances is copied. Existing IDs and provider identities must remain
 	// stable across host settings saves and library upgrades.
 	Instances []Instance
@@ -31,7 +39,9 @@ type ManagerOptions struct {
 	Changed func(InstanceStatus)
 	// Logger is optional. Diagnostics contain bounded operation state only.
 	Logger *slog.Logger
-	// CheckIdle rejects changes that would invalidate in-flight host requests.
+	// CheckIdle optionally rejects changes that would invalidate in-flight host
+	// requests. Calls can overlap across instances. A host serializing all
+	// mutations with its own requests may omit it.
 	// The callback must coordinate with request admission: publish active work
 	// before releasing admission, and reject mutations while that work is active.
 	// The host must ResolveFor after admission to obtain a current endpoint lease.
@@ -87,6 +97,7 @@ type Manager struct {
 	// Lock order is manager then worker. Callbacks and persistence run under neither.
 	mu           sync.Mutex
 	directory    string
+	source       artifact.Source
 	instances    []Instance
 	workers      map[string]*worker
 	retired      map[string]*worker
@@ -97,7 +108,8 @@ type Manager struct {
 	checkIdle    func() error
 	ctx          context.Context
 	cancel       context.CancelFunc
-	busy, closed bool
+	admitting    map[string]bool // Per-instance guard while handing off to a worker.
+	busy, closed bool            // busy reserves the entire inventory for publication.
 	transaction  *inventoryTransaction
 	initErr      error
 }
@@ -106,8 +118,21 @@ type Manager struct {
 // downloading files. [Manager.Initialize] reports invalid initial settings.
 // Use [ValidateInstances] to check settings before saving them.
 func NewManager(o ManagerOptions) *Manager {
-	m := &Manager{directory: o.Directory, save: o.SaveInstances, changed: o.Changed, logger: o.Logger, checkIdle: o.CheckIdle, workers: map[string]*worker{}, retired: map[string]*worker{}}
-	m.initErr = ValidateInstances(o.Instances)
+	m := &Manager{
+		directory: o.Directory, save: o.SaveInstances, changed: o.Changed,
+		logger: o.Logger, checkIdle: o.CheckIdle, initErr: ValidateInstances(o.Instances),
+		workers: make(map[string]*worker), retired: make(map[string]*worker),
+		admitting: make(map[string]bool),
+	}
+	if open := o.OpenArtifact; open != nil {
+		m.source = func(ctx context.Context, request artifact.Request) (io.ReadCloser, error) {
+			r, err := open(ctx, ArtifactRequest(request))
+			if err == nil && r == nil {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return r, err
+		}
+	}
 	if m.initErr == nil {
 		m.instances = slices.Clone(o.Instances)
 		for _, i := range m.instances {
@@ -123,7 +148,7 @@ func instanceConfig(i Instance) workerConfig {
 }
 
 func (m *Manager) newWorker(i Instance) *worker {
-	w := newWorker(instanceDirectory(m.directory, i.ID), providers[i.Provider], instanceConfig(i), m.logger, m.checkIdle)
+	w := newWorker(instanceDirectory(m.directory, i.ID), providers[i.Provider], instanceConfig(i), m.logger, m.checkIdle, m.source)
 	if m.processes == nil {
 		m.processes = make(map[ProviderID]*providerProcess)
 	}
@@ -205,7 +230,7 @@ func (m *Manager) notifyAll() {
 func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (ResolvedEndpoint, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || m.busy || m.initErr != nil {
+	if m.closed || m.busy || m.admitting[expected.ID] || m.initErr != nil {
 		return ResolvedEndpoint{}, ErrNotReady
 	}
 	for _, i := range m.instances {

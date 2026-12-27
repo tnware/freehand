@@ -97,7 +97,7 @@ func TestWhisperVariantRemovalPreservesSiblingModels(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := whisperProvider.newAdapter(root).RemoveModel(t.Context(), "base-q5_1"); err != nil {
+	if err := whisperProvider.newAdapter(root, nil).RemoveModel(t.Context(), "base-q5_1"); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range ids {

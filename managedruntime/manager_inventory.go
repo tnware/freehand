@@ -171,7 +171,7 @@ func (m *Manager) change(update func([]Instance) ([]Instance, error)) error {
 	if m.checkIdle != nil {
 		if err := m.checkIdle(); err != nil {
 			r.Finish(false)
-			return errors.New("Could not change managed runtimes. Finish active work and try again.")
+			return &hostError{"Could not change managed runtimes. Finish active work and try again.", err}
 		}
 	}
 	if m.save != nil {
@@ -185,7 +185,7 @@ func (m *Manager) change(update func([]Instance) ([]Instance, error)) error {
 	}
 	r.Finish(err == nil)
 	if err != nil {
-		return errors.New("Could not save managed runtime changes. Review the host application settings, then try again.")
+		return &hostError{"Could not save managed runtime changes. Review the host application settings, then try again.", err}
 	}
 	return nil
 }

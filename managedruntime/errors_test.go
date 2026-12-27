@@ -1,9 +1,76 @@
 package managedruntime
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 )
+
+type failingInspection struct {
+	workerAdapter
+	err error
+}
+
+func (a *failingInspection) Inspect(context.Context) (string, []Model, error) {
+	return "", nil, a.err
+}
+
+func TestOperationCauseRemainsPrivate(t *testing.T) {
+	for _, cause := range []error{ErrIntegrity, ErrSupervisorRequired, os.ErrPermission} {
+		t.Run(cause.Error(), func(t *testing.T) {
+			i := Instance{ID: "voice", Name: "Voice", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
+			m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{i}})
+			defer m.Close()
+			w := m.workers[i.ID]
+			w.status.Supported = true
+			w.adapter = &failingInspection{err: fmt.Errorf("private-path: %w", cause)}
+			if err := m.Initialize(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			op, err := m.WaitOperation(t.Context(), i.ID, 0)
+			if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, cause) {
+				t.Fatalf("missing classification: %v", err)
+			}
+			if strings.Contains(fmt.Sprint(err, op, m.GetInstances()), "private-path") {
+				t.Fatal("cause appeared in public output")
+			}
+		})
+	}
+}
+
+func TestHostCallbackCauses(t *testing.T) {
+	i := Instance{ID: "voice", Name: "Voice", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
+	private := errors.New("private-path")
+	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{i},
+		CheckIdle:     func() error { return private },
+		SaveInstances: func([]Instance) error { return private },
+	})
+	defer m.Close()
+	w := m.workers[i.ID]
+	w.status.Supported = true
+	w.adapter = &workerAdapter{}
+	if err := m.Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.WaitOperation(t.Context(), i.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	check := func(err error) {
+		t.Helper()
+		if !errors.Is(err, private) || strings.Contains(err.Error(), private.Error()) {
+			t.Fatalf("callback failure: %v", err)
+		}
+	}
+	check(m.Start(InstanceRequest{InstanceID: i.ID}))
+	check(m.SetInstance(i))
+	_, err := ReserveInstances(m, []Instance{i})
+	check(err)
+	m.checkIdle = nil
+	check(m.SetInstance(i))
+}
 
 func TestAdmissionErrorsAreClassifiable(t *testing.T) {
 	instance := Instance{ID: "errors", Name: "Errors", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}

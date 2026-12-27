@@ -34,8 +34,11 @@ func (s *worker) startProcess(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 
-	if !p.Enabled || !installed || !speechInstalled {
+	if !p.Enabled {
 		return ErrNotReady
+	}
+	if !installed || !speechInstalled {
+		return ErrNotInstalled
 	}
 	// Auto-start first inspects the installation, which reports "installed".
 	// Publish the launch transition before adapters report readiness progress.

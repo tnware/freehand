@@ -13,6 +13,8 @@ const OutputLimit = 256 << 10
 
 const outputLimit = OutputLimit
 
+var ErrSupervisorRequired = errors.New("Call managedruntime.RunSupervisor at process entry before starting managed runtimes.")
+
 type boundedOutput struct {
 	mu       sync.Mutex
 	b        []byte

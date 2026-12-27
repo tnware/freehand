@@ -3,8 +3,86 @@ package managedruntime
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
+
+func installBundle(ctx context.Context, root string, bundle artifact.Bundle, open artifact.Source, progress func(float64)) error {
+	if open == nil {
+		client := releaseClient()
+		defer client.CloseIdleConnections()
+		return artifact.Install(ctx, root, bundle, artifact.HTTPSource(client), progress)
+	}
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Minute*time.Duration(len(bundle.Archives)))
+	defer cancel()
+	return artifact.Install(bounded, root, bundle, open, progress)
+}
+
+func acquireModel(ctx context.Context, root string, s modelSpec, open artifact.Source, progress func(AcquisitionProgress)) error {
+	report := acquisitionReporter{emit: progress}
+	report.update(AcquisitionProgress{Phase: "preparing"})
+	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
+	defer cancel()
+	request := artifact.Request{Filename: s.filename, SHA256: s.sha256, SizeBytes: s.size, URL: s.source(FreehandHuggingFace).URL}
+	return acquireFile(bounded, root, s.path(root), request, open, &report)
+}
+
+// Cache paths and expected pins always come from the provider. Only verified
+// files are published, including when resuming an incomplete set of companions.
+func acquireFile(ctx context.Context, root, dest string, pin artifact.Request, open artifact.Source, report *acquisitionReporter) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := artifact.CheckRoot(root); err != nil {
+		return err
+	}
+	if err := artifact.VerifyFile(ctx, dest, pin.SizeBytes, pin.SHA256); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	dir := filepath.Dir(dest)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	body, err := open(ctx, pin)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	f, err := os.CreateTemp(dir, ".download-")
+	if err != nil {
+		return err
+	}
+	stage := f.Name()
+	defer os.Remove(stage)
+	report.update(AcquisitionProgress{Phase: "downloading", TotalBytes: pin.SizeBytes})
+	n, err := io.Copy(&acquisitionWriter{Writer: f, report: report, total: pin.SizeBytes}, io.LimitReader(artifact.ContextReader{Context: ctx, Reader: body}, pin.SizeBytes+1))
+	ce := f.Close()
+	if err != nil {
+		return err
+	}
+	if ce != nil {
+		return ce
+	}
+	if n != pin.SizeBytes {
+		return artifact.ErrIntegrity
+	}
+	report.update(AcquisitionProgress{Phase: "verifying", Bytes: n, TotalBytes: pin.SizeBytes})
+	if err = artifact.VerifyFile(ctx, stage, pin.SizeBytes, pin.SHA256); err != nil {
+		return err
+	}
+	if err = artifact.CheckRoot(root); err != nil {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	return os.Rename(stage, dest)
+}
 
 const acquisitionInterval = 200 * time.Millisecond
 

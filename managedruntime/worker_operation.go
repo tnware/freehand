@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// run reserves admission before calling guards, so UI tasks cannot overlap.
+// run reserves admission before calling guards so operations on this worker cannot overlap.
 func (s *worker) run(phase, state string, guard bool, work func(context.Context) error) error {
 	return s.runOperation(phase, state, guard, "", work)
 }
@@ -118,6 +118,7 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		}
 		s.busy = false
 		s.completion.result = s.status.Operation
+		s.completion.cause = err
 		close(s.completion.done)
 		snapshot := s.publicationLocked()
 		s.mu.Unlock()

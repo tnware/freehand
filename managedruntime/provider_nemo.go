@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 	"go.tnw.sh/freehand/modelprofile"
 )
 
@@ -13,7 +14,11 @@ const nemoVersion = "0.1.0"
 
 type nemoProvider struct{}
 
-func (nemoProvider) newAdapter(root string) runtimeAdapter { return newAdapter(root) }
+func (nemoProvider) newAdapter(root string, source artifact.Source) runtimeAdapter {
+	a := newAdapter(root)
+	a.source = source
+	return a
+}
 func (n nemoProvider) descriptor() ProviderDescriptor {
 	models := make([]Model, 0, len(qualified))
 	for _, id := range []string{"nemotron-3.5", "parakeet-tdt", "magpie-tts"} {

@@ -77,6 +77,7 @@ func TestPackageDirection(t *testing.T) {
 		"managedruntime":                   {"compatibility", "modelprofile", "speechlanguage", "pcm", "managedruntime/internal/artifact", "managedruntime/internal/process"},
 		"managedruntime/internal/artifact": {},
 		"managedruntime/internal/process":  {},
+		"cmd/freehand-transcribe":          {"compatibility", "inference", "managedruntime"},
 	}
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {

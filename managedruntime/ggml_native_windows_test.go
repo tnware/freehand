@@ -38,10 +38,10 @@ func TestGGMLPinnedRuntimeZIPs(t *testing.T) {
 			local := g.release
 			local.URL = srv.URL
 			root := t.TempDir()
-			if err := artifact.Install(t.Context(), root, artifact.Bundle{Archives: []artifact.Asset{local}, Executable: g.Executable}, srv.Client(), nil); err != nil {
+			if err := artifact.Install(t.Context(), root, artifact.Bundle{Archives: []artifact.Asset{local}, Executable: g.Executable}, artifact.HTTPSource(srv.Client()), nil); err != nil {
 				t.Fatal(err)
 			}
-			a := g.newAdapter(root).(*ggmlAdapter)
+			a := g.newAdapter(root, nil).(*ggmlAdapter)
 			if err := a.installed(t.Context()); err != nil {
 				t.Fatal(err)
 			}

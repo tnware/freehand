@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 	"go.tnw.sh/freehand/managedruntime/internal/process"
 	"go.tnw.sh/freehand/modelprofile"
 )
@@ -65,6 +66,6 @@ func (g ggmlProvider) descriptor() ProviderDescriptor {
 	}
 	return ProviderDescriptor{ID: g.id, Name: g.name, Version: g.version, Supported: supported, UnavailableReason: reason, Backends: hostBackends(g.id), Models: models, Source: runtimeSource(g.id)}
 }
-func (g ggmlProvider) newAdapter(root string) runtimeAdapter {
-	return &ggmlAdapter{root: root, recipe: g, launch: launchOwned, listenerOwner: process.OwnsListener}
+func (g ggmlProvider) newAdapter(root string, source artifact.Source) runtimeAdapter {
+	return &ggmlAdapter{root: root, source: source, recipe: g, launch: launchOwned, listenerOwner: process.OwnsListener}
 }

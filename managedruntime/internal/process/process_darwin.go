@@ -111,7 +111,7 @@ func superviseRuntimeChild(kq int, child *exec.Cmd, life, ready *os.File) int {
 
 func startOwnedProcess(cmd *exec.Cmd) (func(), int, error) {
 	if !supervisorReady.Load() {
-		return nil, 0, errors.New("Call managedruntime.RunSupervisor at process entry before starting managed runtimes.")
+		return nil, 0, ErrSupervisorRequired
 	}
 	self, err := os.Executable()
 	if err != nil {
