@@ -6,11 +6,18 @@ import (
 )
 
 const (
+	// Nemotron3Diarization measures activity for up to eight speakers on
+	// NeMo-Speech.cpp.
 	Nemotron3Diarization ID = "nemotron-3-diarization"
-	Sortformer           ID = "sortformer-4spk-v2"
-	ParakeetTDT          ID = "parakeet-tdt-v3"
-	CohereTranscribe     ID = "cohere-transcribe"
-	VoxtralRealtime      ID = "voxtral-realtime"
+	// Sortformer measures activity for up to four speakers on NeMo-Speech.cpp.
+	Sortformer ID = "sortformer-4spk-v2"
+	// ParakeetTDT transcribes files in 25 languages on NeMo-Speech.cpp.
+	ParakeetTDT ID = "parakeet-tdt-v3"
+	// CohereTranscribe transcribes files in 14 languages on vLLM.
+	CohereTranscribe ID = "cohere-transcribe"
+	// VoxtralRealtime transcribes files and live audio on vLLM, and live
+	// audio only on llama.cpp.
+	VoxtralRealtime ID = "voxtral-realtime"
 )
 
 func nemotronDiarizationProfile() Profile {

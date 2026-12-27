@@ -1,5 +1,6 @@
-// Package realtime transcribes live PCM16 audio over NeMo-Speech.cpp and vLLM
-// WebSocket connections. The application supplies audio and controls capture.
+// Package realtime transcribes live PCM16 audio over NeMo-Speech.cpp, vLLM, and
+// llama.cpp WebSocket connections. The application supplies audio and controls
+// capture.
 //
 // # Starting a recording
 //
@@ -20,6 +21,7 @@
 // on failure, so waiting before closing the input can block indefinitely.
 //
 // Display each [Update] as a replacement for the previous snapshot. NeMo can
-// finalize individual turns during capture. vLLM previews remain provisional
-// until recording stops. Use a successful [Result] for the complete transcript.
+// finalize individual turns during capture. vLLM and llama.cpp previews remain
+// provisional until recording stops. Use a successful [Result] for the complete
+// transcript.
 package realtime

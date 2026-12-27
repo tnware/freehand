@@ -8,21 +8,30 @@ import (
 )
 
 const (
-	MaxTranscriptionPromptBytes   = 8192
+	// MaxTranscriptionPromptBytes limits [TranscriptionOptions.Prompt].
+	MaxTranscriptionPromptBytes = 8192
+	// MaxTranscriptionHotwordsBytes limits [TranscriptionOptions.Hotwords].
 	MaxTranscriptionHotwordsBytes = 2048
 )
 
 // TranscriptionOptions is a value-only snapshot of optional request controls.
 // TemperatureOverride distinguishes an explicit zero from the server default.
 type TranscriptionOptions struct {
+	// NeMo holds controls that only NeMo-Speech.cpp accepts.
 	NeMo NeMoOptions `json:"nemo"`
-	// Request-only recognition vocabulary; excluded from JSON serialization.
-	Vocabulary          string  `json:"-"`
-	VocabularyBoost     float64 `json:"-"`
-	Prompt              string  `json:"prompt"`
-	Hotwords            string  `json:"hotwords"`
-	TemperatureOverride bool    `json:"temperatureOverride"`
-	Temperature         float64 `json:"temperature"`
+	// Vocabulary lists phrases for Nemotron to favor, one per line. It is
+	// request-only and excluded from JSON serialization.
+	Vocabulary string `json:"-"`
+	// VocabularyBoost sets how strongly to favor Vocabulary, from 0 to 5.
+	VocabularyBoost float64 `json:"-"`
+	// Prompt gives the model context, such as names or earlier text.
+	Prompt string `json:"prompt"`
+	// Hotwords lists words to favor on servers that accept them.
+	Hotwords string `json:"hotwords"`
+	// TemperatureOverride sends Temperature instead of the server's default.
+	TemperatureOverride bool `json:"temperatureOverride"`
+	// Temperature is between 0 and 1. It is ignored without the override.
+	Temperature float64 `json:"temperature"`
 }
 
 // ValidateTranscriptionOptions checks field bounds and backend support.

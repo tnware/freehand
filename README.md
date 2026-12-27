@@ -6,13 +6,13 @@ The module is `go.tnw.sh/freehand` and requires Go 1.27. Its API is under develo
 
 ## Try it without a speech server
 
-From a checkout, run the [speaker grouping example](diarization/example_test.go) and the two file examples. They use synthetic data and local HTTP fixtures. No credentials, recordings, or model downloads are needed.
+From a checkout, run the examples for speaker labels, files, cleanup, speech, and live audio. They use synthetic data and local HTTP fixtures. No credentials, recordings, or model downloads are needed.
 
 ```sh
-go test -v -run '^Example' ./diarization ./inference
+go test -v -run '^Example' ./diarization ./inference ./realtime
 ```
 
-Start with [a labeled transcript](inference/example_transcribe_file_test.go) for a single upload or [speaker activity](inference/example_diarize_file_test.go) for time ranges alone. If you already have timed words, see [how to align them with speaker activity](diarization/group_test.go).
+Start with [a labeled transcript](inference/example_transcribe_file_test.go) for a single upload or [speaker activity](inference/example_diarize_file_test.go) for time ranges alone. If you already have timed words, see [how to align them with speaker activity](diarization/example_align_test.go).
 
 ## API documentation
 
@@ -100,7 +100,7 @@ See the [upgrade notes](CHANGELOG.md#upgrading) for changes to custom headers, r
 
 Use [`diarization.Group`](diarization/group.go) with words or segments from any
 recognizer. Supply the authoritative text to preserve punctuation and spacing.
-The [alignment example](diarization/group_test.go) combines separately timed
+The [alignment example](diarization/example_align_test.go) combines separately timed
 words and speaker activity. Give both inputs the same nonempty recording key
 and time origin. Use one speaker ID namespace per recording. The key is a
 caller assertion, not a fingerprint. Silence, conflicting overlaps and missing
@@ -297,6 +297,7 @@ All examples compile during `go test ./...`; tests do not run their `main` funct
 - [Realtime](examples/realtime) paces raw 16 kHz mono PCM16 from a regular file, handles cancellation and waits for a NeMo final.
 - [Speech](examples/speech) synthesizes a fixed phrase into a new WAV file without overwriting existing output.
 - [Cleanup](examples/cleanup) sends synthetic English text to S1-mini through llama.cpp and keeps the original on failure.
+- [Speakers](examples/speakers) sets up a local NeMo runtime with `-setup`, then prints who said what in a recording.
 - [Runtime only](examples/runtime-only) lists providers by default. Only `-install` acquires an engine and only `-download` acquires a selected model. Use `-start` to hold an installed runtime until interrupted.
 - [Integrated](examples/integrated) starts one installed transcription runtime and transcribes a selected recording. Use `-expect-file` for [opt-in qualification](CONTRIBUTING.md#qualifying-one-installed-model).
 

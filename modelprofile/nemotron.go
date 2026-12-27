@@ -15,17 +15,23 @@ import (
 // Nemotron35 selects Nemotron 3.5 on NeMo-Speech.cpp for recorded or live audio.
 const Nemotron35 ID = "nemotron-3.5-streaming"
 
+// Limits for [NemotronOptions.Vocabulary].
 const (
+	// NemotronVocabularyBytes limits the entire list.
 	NemotronVocabularyBytes = 2048
-	NemotronPhraseBytes     = 128
-	NemotronPhraseCount     = 32
+	// NemotronPhraseBytes limits each phrase.
+	NemotronPhraseBytes = 128
+	// NemotronPhraseCount limits the number of phrases.
+	NemotronPhraseCount = 32
 )
 
 // NemotronOptions are request-level recognition hints, never instructions to
 // rewrite a transcript. Phrases are newline-separated to preserve spaces.
 type NemotronOptions struct {
-	Vocabulary string  `json:"vocabulary"`
-	Boost      float64 `json:"boost"`
+	// Vocabulary lists phrases to favor, one per line.
+	Vocabulary string `json:"vocabulary"`
+	// Boost sets how strongly to favor them, from 0 to 5.
+	Boost float64 `json:"boost"`
 }
 
 // Excludes the eight adaptation-only locales that require model training.

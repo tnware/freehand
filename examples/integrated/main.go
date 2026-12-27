@@ -88,6 +88,9 @@ func run() (result error) {
 		return errors.New("runtime start was not admitted; this example requires an installed engine and model")
 	}
 	endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
+	if errors.Is(err, managedruntime.ErrNotInstalled) {
+		return errors.New("the engine or model is not installed. Use the same -data, -instance, -provider and -model as during setup")
+	}
 	if err != nil {
 		return err
 	}

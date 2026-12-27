@@ -29,16 +29,27 @@ const (
 // language hint. Use TranscriptionOptions.NeMo for its live controls and
 // Nemotron for vocabulary hints. [Open] rejects completed-file settings.
 type Options struct {
+	// CompatibilityProfile selects the server's protocol. There is no default.
 	CompatibilityProfile compatibility.ID
-	ModelProfile         modelprofile.ID
-	BaseURL              string
-	AllowInsecureHTTP    bool
-	AuthenticationMode   AuthenticationMode
-	Model                string
-	Language             string
-	Headers              map[string]string
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID
+	// BaseURL is an http or https address, even though sessions use WebSockets.
+	BaseURL string
+	// AllowInsecureHTTP permits an http:// BaseURL.
+	AllowInsecureHTTP bool
+	// AuthenticationMode states whether to send the key passed to [Open].
+	AuthenticationMode AuthenticationMode
+	// Model is the name the server knows the model by. NeMo must have this
+	// model loaded already.
+	Model string
+	// Language is a locale such as "en-US" for NeMo, "auto", or empty.
+	Language string
+	// Headers adds up to 32 custom headers to the connection request.
+	Headers map[string]string
+	// TranscriptionOptions accepts only its NeMo controls in a live session.
 	TranscriptionOptions compatibility.TranscriptionOptions
-	Nemotron             modelprofile.NemotronOptions
+	// Nemotron holds phrases for the Nemotron model to favor.
+	Nemotron modelprofile.NemotronOptions
 	// OnFailure runs once before Failed closes on a session error. Use it to
 	// invalidate queued work. It may race with publish and must not block,
 	// wait for the session, or depend on its input producer stopping.

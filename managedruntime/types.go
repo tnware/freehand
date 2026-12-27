@@ -34,6 +34,10 @@ type Model struct {
 // Outcome is [OutcomeRunning], [OutcomeSucceeded], [OutcomeCancelled], or
 // [OutcomeFailed]. The next operation replaces this record in [Status].
 // Pass ID to [Manager.WaitOperation] to wait for this specific operation.
+//
+// Kind is "startup" for the first inspection, "catalog" for a refresh,
+// "install", "download", "remove_model", "remove", "start", "stop", or
+// "restart".
 type Operation struct {
 	ID      uint64 `json:"id"`
 	Kind    string `json:"kind"`
@@ -58,6 +62,10 @@ type AcquisitionProgress struct {
 // Version is the installed release, or the pinned one before installation.
 // UpdateAvailable means the installed release is older than the pinned one. It
 // keeps working until [Manager.Install] replaces it.
+//
+// State is "not_installed", "installing", "installed", "starting", "running",
+// "stopping", "stopped", or "error". Downloading a model also reports
+// "installing".
 type Status struct {
 	StartupProgress          *StartupProgress    `json:"startupProgress,omitempty"`
 	Acquisition              AcquisitionProgress `json:"acquisition"`

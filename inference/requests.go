@@ -17,10 +17,14 @@ import (
 // JSON. Do not persist or log request values. The client copies Headers at
 // the start of a call. Do not mutate the map while it is being copied.
 type Endpoint struct {
-	BaseURL           string
+	// BaseURL is the address that request routes are appended to.
+	BaseURL string
+	// AllowInsecureHTTP permits an http:// BaseURL.
 	AllowInsecureHTTP bool
-	APIKey            string            `json:"-"`
-	Headers           map[string]string `json:"-"`
+	// APIKey is sent as a bearer token. Leave it empty to send none.
+	APIKey string `json:"-"`
+	// Headers adds up to 32 custom headers to every request.
+	Headers map[string]string `json:"-"`
 }
 
 func (e Endpoint) snapshot() (Endpoint, error) {
@@ -42,13 +46,20 @@ func (e Endpoint) snapshot() (Endpoint, error) {
 // select the generic server and model contracts. Model is required unless the
 // selected server contract uses an already loaded model.
 type TranscriptionRequest struct {
-	Endpoint             Endpoint
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	ModelProfile         modelprofile.ID
-	Options              compatibility.TranscriptionOptions
-	Model                string
-	Language             string
-	WAV                  []byte `json:"-"`
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID
+	// Options holds optional controls. The profiles decide which are allowed.
+	Options compatibility.TranscriptionOptions
+	// Model is the name the server knows the model by.
+	Model string
+	// Language is a code such as "en". Leave it empty for the server default
+	// or use "auto" for the profile's automatic behavior.
+	Language string
+	// WAV is the complete recording, including its header.
+	WAV []byte `json:"-"`
 }
 
 // FileTranscriptionRequest describes a stored recording. Set Size to the exact
@@ -59,21 +70,34 @@ type TranscriptionRequest struct {
 // the reader. If Read can block, arrange to unblock it on cancellation because
 // a context alone cannot interrupt an arbitrary [io.Reader].
 type FileTranscriptionRequest struct {
-	Endpoint             Endpoint
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	ModelProfile         modelprofile.ID
-	Options              compatibility.TranscriptionOptions
-	Model                string
-	Language             string
-	Filename             string
-	Size                 int64
-	Reader               io.Reader `json:"-"`
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID
+	// Options holds optional controls. The profiles decide which are allowed.
+	Options compatibility.TranscriptionOptions
+	// Model is the name the server knows the model by.
+	Model string
+	// Language is a code such as "en". Leave it empty for the server default
+	// or use "auto" for the profile's automatic behavior.
+	Language string
+	// Filename is sent to the server, which may use its extension to detect
+	// the audio format. Pass a base name to keep local paths private.
+	Filename string
+	// Size is the exact number of bytes in Reader.
+	Size int64
+	// Reader supplies the audio file.
+	Reader io.Reader `json:"-"`
 	// Diarization requests speaker attribution on a qualified completed file.
 	// If the server omits usable labels, Text remains available and the
 	// returned Diarization is nil. No second request is made.
 	Diarization bool
-	Stream      bool
-	Callbacks   FileTranscriptionCallbacks `json:"-"`
+	// Stream asks for partial text through Callbacks.Delta. It cannot be
+	// combined with Diarization.
+	Stream bool
+	// Callbacks reports progress. Every callback is optional.
+	Callbacks FileTranscriptionCallbacks `json:"-"`
 }
 
 // ChatRequest carries an explicit chat instruction and input. Callers choose

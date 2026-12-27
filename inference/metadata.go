@@ -24,6 +24,11 @@ const (
 // an HTTP response. Check ErrorKind for failure even when Reachable is true.
 // ModelPresence is "listed", "not-listed", or "unavailable". The returned
 // inventory is limited to [MaxDiscoveredModels] distinct IDs.
+//
+// ErrorKind is empty on success. Otherwise it is "invalid_settings",
+// "invalid_url", "timeout", "dns", "tls", "network", "http", "response", or
+// "response_too_large". Plain HTTP without [Endpoint.AllowInsecureHTTP]
+// reports "invalid_settings".
 type MetadataResult struct {
 	Models              []ModelMetadata
 	ServerVersion       string
