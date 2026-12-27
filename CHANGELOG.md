@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.0](https://github.com/tnware/freehand/compare/v0.3.0...v0.4.0) (2026-12-27)
+
+
+### Features
+
+* add constants for error kinds ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* say why realtime sessions fail and tidy the runtime API ([#19](https://github.com/tnware/freehand/issues/19)) ([a8ffe07](https://github.com/tnware/freehand/commit/a8ffe074c88d02532d2b9784e1eb7858172c82e1))
+
+
+### Bug Fixes
+
+* **inference:** list transcription models for the NeMo realtime role ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **inference:** report server errors in legacy transcription streams ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **inference:** report unreadable audio files as invalid files ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **managedruntime:** clear leftovers from interrupted installs and downloads ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **managedruntime:** never delete files through a link during a catalog refresh ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **managedruntime:** read every file again when the checksum record is locked ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **managedruntime:** replace damaged models when they are downloaded again ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* **managedruntime:** stop the engine after Ctrl+C on macOS ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* preserve diarization timelines and keep opening punctuation with the next speaker ([#16](https://github.com/tnware/freehand/issues/16)) ([15d222e](https://github.com/tnware/freehand/commit/15d222e4be78af94881c8c426b11bac9d84492e7))
+* **realtime:** keep trailing letters in Qwen previews ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+* reject API keys with surrounding spaces ([15f351d](https://github.com/tnware/freehand/commit/15f351db94e1b15ca731aad287ecf3298057e369))
+
 ## [0.3.0](https://github.com/tnware/freehand/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 
