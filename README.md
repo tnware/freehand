@@ -2,7 +2,7 @@
 
 Transcribe audio, stream microphone frames, synthesize speech, or run text cleanup from a Go application. Connect to a compatible server or manage a supported local runtime. The [Freehand desktop app](https://github.com/tnware/freehand-stt) is a separate project.
 
-The module is `go.tnw.sh/freehand` and requires Go 1.27. The API is under development. Pin a commit when integrating it.
+The module is `go.tnw.sh/freehand` and requires Go 1.27. Its API is under development. Pin a [tagged version](https://github.com/tnware/freehand/releases) when available, or a specific commit for unreleased changes.
 
 ## Packages
 
