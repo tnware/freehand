@@ -112,13 +112,10 @@ func TestWaitOperationTerminalErrors(t *testing.T) {
 }
 
 func TestNeMoFreshInstallChoices(t *testing.T) {
-	if got := installableBackends(NeMoSpeechCPP, "windows", "amd64"); !slices.Equal(got, []string{"cpu", "cuda"}) {
+	if got := installableBackends(NeMoSpeechCPP, "windows", "amd64"); !slices.Equal(got, []string{"cpu", "cuda", "vulkan"}) {
 		t.Fatal(got)
 	}
 	if got := installableBackends(NeMoSpeechCPP, "darwin", "arm64"); !slices.Equal(got, []string{"metal"}) {
 		t.Fatal(got)
-	}
-	if _, ok := recipeFor(NeMoSpeechCPP, "windows", "amd64", "vulkan"); !ok {
-		t.Fatal("cannot inspect existing Vulkan installation")
 	}
 }

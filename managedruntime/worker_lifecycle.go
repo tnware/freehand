@@ -28,18 +28,9 @@ func (s *worker) startup(ctx context.Context) error {
 		}
 		s.mu.Lock()
 		ready := s.configuration.Enabled && s.configuration.AutoStart
-		installed := false
-		speechInstalled := s.configuration.SpeechModel == ""
-		for _, m := range s.status.Models {
-			if m.ID == s.configuration.Model && m.Installed {
-				installed = true
-			}
-			if m.ID == s.configuration.SpeechModel && m.Installed {
-				speechInstalled = true
-			}
-		}
+		ready = ready && s.configuration.installed(s.status.Models)
 		s.mu.Unlock()
-		if ready && installed && speechInstalled {
+		if ready {
 			return s.startProcess(ctx)
 		}
 		return nil

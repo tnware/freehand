@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"time"
 
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
@@ -53,7 +54,7 @@ type backendInstaller interface {
 }
 
 func (s *worker) InstallBackend(backend string) error {
-	if backend != "cpu" && backend != "cuda" && backend != "metal" {
+	if !knownBackend(backend) {
 		return errors.New("Choose a supported runtime binary.")
 	}
 	a, ok := s.adapter.(backendInstaller)
@@ -189,7 +190,7 @@ func (s *worker) RemoveModel(id string) error {
 	}
 	return s.run("remove_model", "", true, func(ctx context.Context) error {
 		s.mu.Lock()
-		selected := s.configuration.Model == id || s.configuration.SpeechModel == id
+		selected := slices.Contains(s.configuration.selected(), id)
 		s.mu.Unlock()
 		if selected {
 			if err := s.stopProcess(ctx); err != nil {

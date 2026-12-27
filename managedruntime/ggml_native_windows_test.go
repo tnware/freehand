@@ -48,8 +48,10 @@ func TestGGMLPinnedRuntimeZIPs(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
-			model := g.models[0].ID
-			args := g.arguments(model, g.specs[model], root, 18080)
+			args, err := g.arguments([]string{g.models[0].ID}, root, 18080, "cpu")
+			if err != nil {
+				t.Fatal(err)
+			}
 			if g.id == LlamaCPP {
 				// Upstream arg.cpp emits a LOG_WRN for duplicate flags. Unlike
 				// printf-based help, this catches --log-disable without loading

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,26 +28,30 @@ func (g ggmlProvider) bundle(backend string) (artifact.Bundle, error) {
 	}
 	return artifact.Bundle{}, errors.New("Choose a binary supported on this operating system and architecture.")
 }
-func (g ggmlProvider) backendArguments(model string, s modelSpec, root string, port int, backend string) ([]string, error) {
-	if _, err := g.bundle(backend); err != nil {
-		return nil, err
-	}
-	args := g.arguments(model, s, root, port)
-	if backend == "cpu" {
-		return args, nil
-	}
+
+// arguments launches the first model alone, or every model behind one port.
+func (g ggmlProvider) arguments(ids []string, root string, port int, backend string) ([]string, error) {
+	listen := []string{"--host", "127.0.0.1", "--port", strconv.Itoa(port)}
 	if g.id == LlamaCPP {
-		args[slices.Index(args, "--gpu-layers")+1] = "auto"
-		args = slices.DeleteFunc(args, func(s string) bool { return s == "--no-op-offload" || s == "--no-warmup" })
-		if backend == "metal" {
-			args = append(args, "--device", "Metal", "--split-mode", "none")
-		} else {
-			args = append(args, "--device", "CUDA0", "--split-mode", "none", "--main-gpu", "0")
+		if len(ids) > 1 {
+			return append(append([]string{"--models-preset", llamaPresetPath(root), "--models-max", strconv.Itoa(len(ids))}, listen...), llamaArguments(backend)...), nil
 		}
-	} else {
-		args = slices.DeleteFunc(args, func(s string) bool { return s == "--no-gpu" })
+		args := []string{"-m", g.specs[ids[0]].path(root)}
+		if m, ok := g.speech[ids[0]]; ok {
+			args = append(args, "--mmproj", m.encoder.path(root))
+		}
+		args = append(args, listen...)
+		args = append(args, "--alias", ids[0], "--ctx-size", strconv.Itoa(g.contextSize(ids[0])))
+		return append(args, llamaArguments(backend)...), nil
 	}
-	return args, nil
+	if len(ids) != 1 {
+		return nil, errors.New("This runtime loads one model at a time.")
+	}
+	args := append([]string{"-m", g.specs[ids[0]].path(root)}, listen...)
+	if backend == "cpu" {
+		args = append(args, "--no-gpu")
+	}
+	return append(args, "--no-flash-attn"), nil
 }
 
 var errCUDAUnavailable = errors.New("NVIDIA CUDA requires a compatible GPU and driver. Update the NVIDIA driver or choose CPU.")
@@ -70,15 +73,27 @@ func cudaMetadataSupported(output string, minDriver, minCapability float64) bool
 	}
 	return driver >= minDriver && capability >= minCapability
 }
-func (a *ggmlAdapter) admitCUDA(ctx context.Context) error {
+
+// admit rechecks the graphics card and driver that a GPU binary needs.
+func (a *ggmlAdapter) admit(ctx context.Context, backend string) error {
 	if err := artifact.CheckRoot(a.root); err != nil {
 		return err
+	}
+	switch backend {
+	case "vulkan":
+		if !vulkanAvailable(a.graphics()) {
+			return errVulkanUnavailable
+		}
+		return nil
+	case "cuda":
+	default:
+		return nil
 	}
 	recipe, ok := recipeFor(a.recipe.id, runtime.GOOS, runtime.GOARCH, "cuda")
 	if !ok {
 		return errCUDAUnavailable
 	}
-	gpu := probeGGMLGPU(ctx, a.launch)
+	gpu := probeGPU(ctx, a.launch)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -90,7 +105,7 @@ func (a *ggmlAdapter) admitCUDA(ctx context.Context) error {
 
 // Query the same default NVIDIA ordinal used by CUDA_VISIBLE_DEVICES=0 and
 // CUDA0 at model launch. No PATH search, inherited overrides, or raw output DTO.
-func probeGGMLGPU(ctx context.Context, launch func(context.Context, string, []string, string, []string) (processHandle, error)) gpuMetadata {
+func probeGPU(ctx context.Context, launch launchProcess) gpuMetadata {
 	unknown := gpuMetadata{}
 	exe := filepath.Join(os.Getenv("SystemRoot"), "System32", "nvidia-smi.exe")
 	if runtime.GOOS != "windows" || !filepath.IsAbs(exe) {

@@ -135,7 +135,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := &providerProcess{}
-	p, endpoint, err := owner.startModels(t.Context(), a, "nemotron-3.5", "magpie-tts")
+	p, endpoint, err := owner.start(t.Context(), a, "nemotron-3.5", "magpie-tts")
 	if err != nil {
 		t.Fatal(err)
 	}

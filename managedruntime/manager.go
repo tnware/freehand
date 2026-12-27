@@ -49,14 +49,16 @@ type ManagerOptions struct {
 	CheckIdle func() error
 }
 
-// InstanceStatus pairs a saved selection with its observed state. ActiveModel
-// and ActiveSpeechModel are the names used for requests to the running server.
+// InstanceStatus pairs a saved selection with its observed state. ActiveModel,
+// ActiveSpeechModel and ActiveCleanupModel are the names used for requests to
+// the running server.
 // They can differ from the catalog IDs in Instance.
 type InstanceStatus struct {
-	Instance          Instance `json:"instance"`
-	Status            Status   `json:"status"`
-	ActiveModel       string   `json:"activeModel"`
-	ActiveSpeechModel string   `json:"activeSpeechModel,omitempty"`
+	Instance           Instance `json:"instance"`
+	Status             Status   `json:"status"`
+	ActiveModel        string   `json:"activeModel"`
+	ActiveSpeechModel  string   `json:"activeSpeechModel,omitempty"`
+	ActiveCleanupModel string   `json:"activeCleanupModel,omitempty"`
 }
 
 // InstanceRequest identifies one configured runtime by its stable instance ID.
@@ -145,7 +147,7 @@ func NewManager(o ManagerOptions) *Manager {
 
 func instanceConfig(i Instance) workerConfig {
 	_, realtimeErr := Qualify(i.Provider, i.Model, compatibility.Realtime)
-	return workerConfig{Model: i.Model, SpeechModel: i.SpeechModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
+	return workerConfig{Model: i.Model, SpeechModel: i.SpeechModel, CleanupModel: i.CleanupModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
 }
 
 func (m *Manager) newWorker(i Instance) *worker {
@@ -179,7 +181,7 @@ func (m *Manager) GetProviders() []ProviderDescriptor {
 func instanceSnapshot(i Instance, w *worker) InstanceStatus {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return InstanceStatus{Instance: i, Status: w.snapshotLocked(), ActiveModel: w.endpoint.Model, ActiveSpeechModel: w.endpoint.SpeechModel}
+	return InstanceStatus{Instance: i, Status: w.snapshotLocked(), ActiveModel: w.endpoint.Model, ActiveSpeechModel: w.endpoint.SpeechModel, ActiveCleanupModel: w.endpoint.CleanupModel}
 }
 
 // GetInstances returns detached snapshots in inventory order. It reads the
@@ -203,7 +205,7 @@ func (m *Manager) notifyWorker(id string, w *worker, snapshot workerSnapshot) {
 	var st InstanceStatus
 	for _, i := range m.instances {
 		if i.ID == id {
-			st = InstanceStatus{Instance: i, Status: snapshot.Status, ActiveModel: snapshot.activeModel, ActiveSpeechModel: snapshot.activeSpeechModel}
+			st = InstanceStatus{Instance: i, Status: snapshot.Status, ActiveModel: snapshot.activeModel, ActiveSpeechModel: snapshot.activeSpeechModel, ActiveCleanupModel: snapshot.activeCleanupModel}
 			break
 		}
 	}
@@ -254,8 +256,11 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 			return ResolvedEndpoint{}, err
 		}
 		model := ep.Model
-		if i.Provider == NeMoSpeechCPP && role == compatibility.Speech {
+		switch {
+		case i.Provider == NeMoSpeechCPP && role == compatibility.Speech:
 			model = ep.SpeechModel
+		case i.CleanupModel != "" && role == compatibility.PostProcessing:
+			model = ep.CleanupModel
 		}
 		if model == "" {
 			return ResolvedEndpoint{}, ErrNotReady

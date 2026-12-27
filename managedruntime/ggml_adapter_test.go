@@ -151,7 +151,7 @@ func TestGGMLDownloadIntegrityCancellationAndSiblingRemoval(t *testing.T) {
 	defer srv.Close()
 	client := srv.Client()
 	client.Transport = ggmlRewriteTransport{srv.URL, client.Transport}
-	if err := acquireModel(t.Context(), root, s, artifact.HTTPSource(client), nil); err == nil {
+	if err := acquireModel(t.Context(), root, []modelSpec{s}, artifact.HTTPSource(client), nil); err == nil {
 		t.Fatal("published corrupt download")
 	}
 	entries, _ := os.ReadDir(s.directory(root))
@@ -161,10 +161,10 @@ func TestGGMLDownloadIntegrityCancellationAndSiblingRemoval(t *testing.T) {
 	body = "fixture"
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := acquireModel(ctx, root, s, artifact.HTTPSource(client), nil); err == nil {
+	if err := acquireModel(ctx, root, []modelSpec{s}, artifact.HTTPSource(client), nil); err == nil {
 		t.Fatal("ignored cancellation")
 	}
-	if err := acquireModel(t.Context(), root, s, artifact.HTTPSource(client), nil); err != nil {
+	if err := acquireModel(t.Context(), root, []modelSpec{s}, artifact.HTTPSource(client), nil); err != nil {
 		t.Fatal(err)
 	}
 	sibling := filepath.Join(s.directory(root), g.specs["small"].filename)

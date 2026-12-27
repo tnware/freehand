@@ -182,21 +182,35 @@ These checks find damaged or accidentally changed files. They don't protect agai
 
 | Runtime | Windows x64 | macOS Apple Silicon | macOS Intel |
 | --- | --- | --- | --- |
-| NeMo-Speech.cpp v0.4.0 | CPU or CUDA | Metal; macOS 13.3+ | CPU; macOS 13.3+ |
-| llama.cpp b13171 | CPU, CUDA | CPU, Metal; macOS 13.3+ | CPU; macOS 13.3+ |
+| NeMo-Speech.cpp v0.4.0 | CPU, CUDA, Vulkan | Metal; macOS 13.3+ | CPU; macOS 13.3+ |
+| llama.cpp b13171 | CPU, CUDA, Vulkan | CPU, Metal; macOS 13.3+ | CPU; macOS 13.3+ |
 | whisper.cpp b5907 (v1.9.6) | CPU, CUDA | No managed server recipe | No managed server recipe |
 
-NeMo automatically selects a fresh installation. Existing pinned Windows Vulkan and Apple Silicon CPU installations remain recognizable. Explicit `InstallBackend` selection applies to llama.cpp and whisper.cpp.
+`Install` uses the CPU binary for a fresh llama.cpp or whisper.cpp installation and the recommended binary for NeMo. `GetBinaryOptions` reports what this computer supports and `InstallBackend` selects it. An existing Apple Silicon CPU installation of NeMo remains recognizable.
 
-An existing NeMo v0.1.0, llama.cpp b10809 or whisper.cpp v1.8.3 installation keeps working with its downloaded models. `Status.UpdateAvailable` reports the newer runtime and `Install` replaces the old one. llama.cpp and whisper.cpp keep the binary that was chosen, such as CUDA, and all downloaded models.
+Vulkan supports AMD, Intel and NVIDIA graphics. It is recommended for a card with about 4 GB of its own memory, unless CUDA is available. It has only been qualified on an NVIDIA card. AMD and Intel remain unverified.
 
-An older NeMo runtime cannot load the current model files. Its models have `RequiresUpdate` set, and `DownloadModel` returns `ErrUpdateRequired` until the runtime is updated.
+An existing NeMo v0.1.0, llama.cpp b10809 or whisper.cpp v1.8.3 installation keeps working with its downloaded models. `Status.UpdateAvailable` reports the newer runtime and `Install` replaces the old one. It keeps the binary that was chosen, such as CUDA. llama.cpp and whisper.cpp keep all downloaded models.
+
+An older NeMo runtime cannot load the current model files, and an older llama.cpp only runs S1-mini. The affected models have `RequiresUpdate` set, and `DownloadModel` returns `ErrUpdateRequired` until the runtime is updated.
 
 The installed Nemotron and Parakeet files keep working after the update. A model with `UpdateAvailable` set has a newer file. Downloading it again installs that file and deletes the old one. The current runtime cannot load the older Magpie voice model, so the update deletes it and Magpie has to be downloaded again.
 
 Recipes are implemented support, not proof that every listed host has passed acceptance for a new revision. Check provider descriptors and host admission for actual availability and accelerator requirements. There are no managed Linux or Windows ARM64 recipes. Remote clients remain usable independently on those hosts.
 
-The model catalog is deliberately qualified: NeMo speech models, S1-mini cleanup through llama.cpp, and the pinned whisper.cpp transcription models. Realtime supports NeMo's Nemotron 3.5 streaming and the explicit vLLM v0.28.0 Qwen3-ASR/Voxtral profiles. Dedicated profiles marked unavailable remain unavailable; their names are not support claims. Engines and models are downloaded only by explicit setup, never bundled or automatically acquired by catalog browsing.
+The model catalog is deliberately qualified: NeMo speech models, the pinned whisper.cpp transcription models, and Qwen3-ASR, Voxtral Mini Realtime and S1-mini cleanup through llama.cpp. Realtime supports NeMo's Nemotron 3.5 streaming, Voxtral on llama.cpp, and the explicit vLLM v0.28.0 Qwen3-ASR/Voxtral profiles. Dedicated profiles marked unavailable remain unavailable; their names are not support claims. Engines and models are downloaded only by explicit setup, never bundled or automatically acquired by catalog browsing.
+
+### llama.cpp speech models
+
+Set `Instance.CleanupModel` to load S1-mini next to a speech model. Both share one server, and `ResolveFor` returns the model name for each role. An instance with `Model` set to S1-mini and no `CleanupModel` still works.
+
+| Model | Use | Limit per request | GPU memory |
+| --- | --- | --- | --- |
+| Qwen3-ASR 0.6B | Completed transcription | About 15 minutes of audio | About 3 GB |
+| Qwen3-ASR 1.7B | Completed transcription | About 15 minutes of audio | About 5 GB |
+| Voxtral Mini Realtime 4B | Realtime only | 10 minutes | About 5 GB |
+
+Qwen3-ASR detects the language itself. Its prompt accepts names and vocabulary. Voxtral on llama.cpp cannot transcribe files. When its context is full, the server ends the session and the client reports an error, so stop recording after `Profile.MaxRealtimeSeconds`.
 
 ## Batch transcription command
 

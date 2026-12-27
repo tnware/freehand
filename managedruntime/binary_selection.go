@@ -1,8 +1,11 @@
 package managedruntime
 
 import (
+	"context"
 	"errors"
 	"runtime"
+	"slices"
+	"strconv"
 )
 
 // ProviderRequest admits only provider identity, never paths or launch flags.
@@ -41,64 +44,106 @@ type gpuMetadata struct {
 type binaryHost struct {
 	os, arch  string
 	gpu       gpuMetadata
+	graphics  []graphicsAdapter
 	osVersion uint32
+}
+
+func knownBackend(backend string) bool {
+	switch backend {
+	case "cpu", "cuda", "metal", "vulkan":
+		return true
+	}
+	return false
 }
 
 func cudaAvailable(r platformRecipe, g gpuMetadata) bool {
 	return g.known && g.vendor == "nvidia" && g.ordinal == 0 && cudaMetadataSupported(g.output, r.minDriver, r.minCapability)
 }
+
+func (h binaryHost) option(provider ProviderID, backend string) (option BinaryOption, recommended bool) {
+	recipe, supported := recipeFor(provider, h.os, h.arch, backend)
+	option = BinaryOption{Backend: backend, Supported: supported}
+	switch {
+	case !supported:
+		option.Reason = "No qualified binary is available for this operating system and architecture."
+	case !supportsOSVersion(provider, h.os, h.osVersion):
+		option.Reason = "The pinned binary requires macOS 13.3 or later."
+	case backend == "cpu":
+		option.Available = true
+		option.Reason = "The pinned CPU binary is available on this computer."
+	case backend == "metal":
+		option.Available, recommended = true, true
+		option.Reason = "The pinned Metal binary uses the Apple Silicon GPU."
+	case backend == "vulkan":
+		option.Available, recommended = vulkanAvailable(h.graphics), vulkanRecommended(h.graphics)
+		option.Reason = "Vulkan works with AMD, Intel and NVIDIA graphics."
+		if !option.Available {
+			option.Reason = "No graphics driver with Vulkan support was found."
+		}
+	default:
+		option.Available = cudaAvailable(recipe, h.gpu)
+		recommended = option.Available
+		option.Reason = "The NVIDIA graphics card and its driver support the pinned CUDA binary."
+		if !option.Available {
+			option.Reason = "No supported NVIDIA graphics card and driver were found. CUDA needs driver " + strconv.FormatFloat(recipe.minDriver, 'f', 2, 64) + " or later."
+		}
+	}
+	return option, recommended
+}
+
+// selectBinaryOptions lists the choices from the most compatible to the
+// fastest. The last recommended one wins, except that CUDA beats Vulkan.
 func selectBinaryOptions(provider ProviderID, host binaryHost) (BinaryOptions, error) {
-	if provider != LlamaCPP && provider != WhisperCPP {
-		return BinaryOptions{}, errors.New("Choose llama.cpp or whisper.cpp for binary selection.")
+	if _, ok := providers[provider]; !ok {
+		return BinaryOptions{}, errors.New("Choose a supported managed runtime provider.")
 	}
 	result := BinaryOptions{Provider: provider, OS: host.os, Architecture: host.arch, Options: []BinaryOption{}}
 	backends := []string{"cpu", "cuda"}
 	if host.os == "darwin" {
 		backends = []string{"cpu", "metal"}
 	}
+	if _, ok := recipeFor(provider, host.os, host.arch, "vulkan"); ok {
+		backends = append(backends, "vulkan")
+	}
 	for _, backend := range backends {
-		recipe, supported := recipeFor(provider, host.os, host.arch, backend)
-		option := BinaryOption{Backend: backend, Supported: supported, Reason: "No qualified binary is available for this operating system and architecture."}
-		if supported {
-			if !supportsOSVersion(provider, host.os, host.osVersion) {
-				option.Reason = "The pinned llama.cpp binary requires macOS 13.3 or later."
-			} else if backend == "cpu" {
-				option.Available = true
-				option.Reason = "The pinned CPU binary is available on this computer."
-			} else if backend == "metal" {
-				option.Available = host.os == "darwin" && host.arch == "arm64"
-				option.Reason = "The pinned Metal binary uses the Apple Silicon GPU."
-			} else if cudaAvailable(recipe, host.gpu) {
-				option.Available = true
-				option.Reason = "NVIDIA GPU 0 and its driver meet the pinned CUDA 12.4 requirements."
-			} else {
-				option.Reason = "NVIDIA GPU 0 or its driver is unknown or unsupported by the pinned CUDA 12.4 binary; CPU is recommended."
+		// NeMo's Apple Silicon CPU binary remains only for old installations.
+		if provider == NeMoSpeechCPP && backend == "cpu" && !slices.Contains(installableBackends(provider, host.os, host.arch), "cpu") {
+			if _, ok := recipeFor(provider, host.os, host.arch, "cpu"); ok {
+				continue
 			}
 		}
+		option, recommended := host.option(provider, backend)
 		result.Options = append(result.Options, option)
+		if !option.Available {
+			continue
+		}
+		result.Supported = true
+		if result.RecommendedBackend == "" || recommended && result.RecommendedBackend != "cuda" {
+			result.RecommendedBackend, result.Reason = backend, option.Reason
+		}
 	}
-	result.Supported = result.Options[0].Supported && result.Options[0].Available
-	result.Reason = result.Options[0].Reason
-	if result.Supported {
-		result.RecommendedBackend = "cpu"
-		if result.Options[1].Supported {
-			result.Reason = result.Options[1].Reason
-		}
-		if result.Options[1].Available {
-			result.RecommendedBackend = result.Options[1].Backend
-		}
+	if !result.Supported {
+		result.Reason = result.Options[0].Reason
 	}
 	return result, nil
 }
 
-// GetBinaryOptions reports llama.cpp or whisper.cpp backend choices after
+// inspectBinaryHost reads driver metadata. It never runs a model.
+func inspectBinaryHost(ctx context.Context, launch launchProcess, graphics func() []graphicsAdapter) binaryHost {
+	host := binaryHost{os: runtime.GOOS, arch: runtime.GOARCH, osVersion: hostOSVersion()}
+	if host.os == "windows" {
+		host.gpu, host.graphics = probeGPU(ctx, launch), graphics()
+	}
+	return host
+}
+
+// GetBinaryOptions reports a provider's backend choices after
 // [Manager.Initialize]. It may query GPU driver metadata. It never downloads
 // files, runs a model, or changes the installation. Use [Manager.InstallBackend]
 // to request a specific choice.
 func (m *Manager) GetBinaryOptions(request ProviderRequest) (BinaryOptions, error) {
-	host := binaryHost{os: runtime.GOOS, arch: runtime.GOARCH, osVersion: hostOSVersion()}
-	if _, err := selectBinaryOptions(request.Provider, host); err != nil {
-		return BinaryOptions{}, err
+	if _, ok := providers[request.Provider]; !ok {
+		return BinaryOptions{}, errors.New("Choose a supported managed runtime provider.")
 	}
 	m.mu.Lock()
 	if m.closed || m.ctx == nil {
@@ -107,9 +152,7 @@ func (m *Manager) GetBinaryOptions(request ProviderRequest) (BinaryOptions, erro
 	}
 	ctx := m.ctx
 	m.mu.Unlock()
-	if _, ok := recipeFor(request.Provider, host.os, host.arch, "cuda"); ok {
-		host.gpu = probeGGMLGPU(ctx, launchOwned)
-	}
+	host := inspectBinaryHost(ctx, launchOwned, hostGraphics)
 	if err := ctx.Err(); err != nil {
 		return BinaryOptions{}, ErrNotReady
 	}

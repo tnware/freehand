@@ -22,22 +22,13 @@ func (s *worker) startProcess(ctx context.Context) error {
 		s.status.State = "running"
 		return nil
 	}
-	installed := false
-	speechInstalled := p.SpeechModel == ""
-	for _, m := range s.status.Models {
-		if m.ID == p.Model && m.Installed {
-			installed = true
-		}
-		if m.ID == p.SpeechModel && m.Installed {
-			speechInstalled = true
-		}
-	}
+	installed := p.installed(s.status.Models)
 	s.mu.Unlock()
 
 	if !p.Enabled {
 		return ErrNotReady
 	}
-	if !installed || !speechInstalled {
+	if !installed {
 		return ErrNotInstalled
 	}
 	// Auto-start first inspects the installation, which reports "installed".
@@ -57,7 +48,7 @@ func (s *worker) startProcess(ctx context.Context) error {
 		return err
 	}
 	ctx = s.observeStartup(ctx)
-	proc, endpoint, err := s.providerProcess.startModels(ctx, s.adapter, p.Model, p.SpeechModel)
+	proc, endpoint, err := s.providerProcess.start(ctx, s.adapter, p.selected()...)
 	if err != nil {
 		if proc != nil {
 			s.discardProcess(proc)
@@ -67,7 +58,7 @@ func (s *worker) startProcess(ctx context.Context) error {
 		}
 		return err
 	}
-	if proc == nil || !endpoint.Enabled || endpoint.BaseURL == "" || endpoint.Model == "" || (p.SpeechModel != "" && endpoint.SpeechModel == "") {
+	if proc == nil || !endpoint.Enabled || !endpoint.serves(p) {
 		if proc != nil {
 			s.discardProcess(proc)
 		}

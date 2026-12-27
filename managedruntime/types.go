@@ -59,20 +59,21 @@ type AcquisitionProgress struct {
 // UpdateAvailable means the installed release is older than the pinned one. It
 // keeps working until [Manager.Install] replaces it.
 type Status struct {
-	StartupProgress     *StartupProgress    `json:"startupProgress,omitempty"`
-	Acquisition         AcquisitionProgress `json:"acquisition"`
-	Operation           Operation           `json:"operation"`
-	Supported           bool                `json:"supported"`
-	State               string              `json:"state"`
-	Enabled             bool                `json:"enabled"`
-	SelectedModel       string              `json:"selectedModel"`
-	SelectedSpeechModel string              `json:"selectedSpeechModel,omitempty"`
-	Realtime            bool                `json:"realtime"`
-	Backend             string              `json:"backend"`
-	Version             string              `json:"version"`
-	UpdateAvailable     bool                `json:"updateAvailable"`
-	Progress            float64             `json:"progress"`
-	Phase               string              `json:"phase"`
-	Error               string              `json:"error"`
-	Models              []Model             `json:"models"`
+	StartupProgress      *StartupProgress    `json:"startupProgress,omitempty"`
+	Acquisition          AcquisitionProgress `json:"acquisition"`
+	Operation            Operation           `json:"operation"`
+	Supported            bool                `json:"supported"`
+	State                string              `json:"state"`
+	Enabled              bool                `json:"enabled"`
+	SelectedModel        string              `json:"selectedModel"`
+	SelectedSpeechModel  string              `json:"selectedSpeechModel,omitempty"`
+	SelectedCleanupModel string              `json:"selectedCleanupModel,omitempty"`
+	Realtime             bool                `json:"realtime"`
+	Backend              string              `json:"backend"`
+	Version              string              `json:"version"`
+	UpdateAvailable      bool                `json:"updateAvailable"`
+	Progress             float64             `json:"progress"`
+	Phase                string              `json:"phase"`
+	Error                string              `json:"error"`
+	Models               []Model             `json:"models"`
 }

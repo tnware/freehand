@@ -91,6 +91,9 @@ func previousGGMLFixture(t *testing.T, g ggmlProvider, backend string) (a *ggmlA
 func eachPreviousGGML(t *testing.T, test func(*testing.T, ggmlProvider, string)) {
 	for _, g := range []ggmlProvider{llamaProvider, whisperProvider} {
 		for _, backend := range hostBackends(g.id) {
+			if _, ok := previousRecipes[platformRecipeKey{g.id, runtime.GOOS, runtime.GOARCH, backend}]; !ok {
+				continue
+			}
 			t.Run(string(g.id)+"/"+backend, func(t *testing.T) { test(t, g, backend) })
 		}
 	}

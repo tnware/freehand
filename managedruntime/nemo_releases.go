@@ -38,7 +38,12 @@ func newNeMoRecipe(version, backend, name, folder, platform, sha256 string, size
 		executable, extension = "bin/nemo-speech.exe", ".zip"
 	}
 	asset := artifact.Asset{Backend: backend, URL: nemoReleases + "v" + version + "/" + name + extension, SHA256: sha256, Size: size}
-	return platformRecipe{version: version, Bundle: artifact.Bundle{Executable: folder + executable, Archives: []artifact.Asset{asset}}}
+	r := platformRecipe{version: version, Bundle: artifact.Bundle{Executable: folder + executable, Archives: []artifact.Asset{asset}}}
+	if backend == "cuda" {
+		// CUDA 13.
+		r.minDriver, r.minCapability = 581, 7.5
+	}
+	return r
 }
 
 // nemoInstallation is a verified runtime on disk.

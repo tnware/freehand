@@ -10,7 +10,7 @@ func TestBinarySelectionCUDAWarmup(t *testing.T) {
 		t.Skip("Windows x64 recipe")
 	}
 	for _, backend := range hostBackends(LlamaCPP) {
-		args, err := llamaProvider.backendArguments("s1-mini", llamaProvider.specs["s1-mini"], t.TempDir(), 1234, backend)
+		args, err := llamaProvider.arguments([]string{"s1-mini"}, t.TempDir(), 1234, backend)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestBinarySelectionHostAndMetadata(t *testing.T) {
 		} {
 			t.Run(string(provider)+tc.name, func(t *testing.T) {
 				got, err := selectBinaryOptions(provider, binaryHost{os: tc.os, arch: tc.arch, gpu: gpuMetadata{vendor: tc.vendor, ordinal: tc.ordinal, output: tc.metadata, known: tc.known}})
-				if err != nil || got.RecommendedBackend != tc.want || got.Supported != tc.supported || got.Reason == "" || len(got.Options) != 2 {
+				if err != nil || got.RecommendedBackend != tc.want || got.Supported != tc.supported || got.Reason == "" {
 					t.Fatalf("options=%+v err=%v", got, err)
 				}
 				if got.Options[1].Available != (tc.want == "cuda") {
@@ -47,6 +47,37 @@ func TestBinarySelectionHostAndMetadata(t *testing.T) {
 				}
 			})
 		}
+	}
+	const gigabyte = 1 << 30
+	for _, tc := range []struct {
+		name     string
+		provider ProviderID
+		graphics []graphicsAdapter
+		nvidia   string
+		want     string
+		vulkan   bool
+	}{
+		{"dedicated AMD or Intel", LlamaCPP, []graphicsAdapter{{vulkan: true, memory: 8 * gigabyte}}, "", "vulkan", true},
+		{"dedicated for NeMo", NeMoSpeechCPP, []graphicsAdapter{{vulkan: true, memory: 8 * gigabyte}}, "", "vulkan", true},
+		{"4 GB as Windows reports it", LlamaCPP, []graphicsAdapter{{vulkan: true, memory: 0xFFF00000}}, "", "vulkan", true},
+		{"integrated and dedicated", LlamaCPP, []graphicsAdapter{{vulkan: true, memory: gigabyte / 8}, {vulkan: true, memory: 8 * gigabyte}}, "", "vulkan", true},
+		{"integrated only", LlamaCPP, []graphicsAdapter{{vulkan: true, memory: gigabyte / 8}}, "", "cpu", true},
+		{"no Vulkan driver", LlamaCPP, []graphicsAdapter{{memory: 8 * gigabyte}}, "", "cpu", false},
+		{"no graphics", LlamaCPP, nil, "", "cpu", false},
+		{"NVIDIA prefers CUDA", LlamaCPP, []graphicsAdapter{{vulkan: true, memory: 8 * gigabyte}}, "610.62, 12.0", "cuda", true},
+		{"NVIDIA too old for CUDA", NeMoSpeechCPP, []graphicsAdapter{{vulkan: true, memory: 8 * gigabyte}}, "560.0, 12.0", "vulkan", true},
+		{"no Vulkan build", WhisperCPP, []graphicsAdapter{{vulkan: true, memory: 8 * gigabyte}}, "", "cpu", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := binaryHost{os: "windows", arch: "amd64", graphics: tc.graphics, gpu: gpuMetadata{vendor: "nvidia", output: tc.nvidia, known: tc.nvidia != ""}}
+			got, err := selectBinaryOptions(tc.provider, host)
+			if err != nil || got.RecommendedBackend != tc.want {
+				t.Fatalf("options=%+v err=%v", got, err)
+			}
+			if vulkan := slices.ContainsFunc(got.Options, func(o BinaryOption) bool { return o.Backend == "vulkan" && o.Available }); vulkan != tc.vulkan {
+				t.Fatalf("Vulkan available=%t: %+v", vulkan, got)
+			}
+		})
 	}
 	for _, tc := range []struct {
 		provider   ProviderID

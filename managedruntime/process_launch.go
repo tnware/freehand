@@ -34,3 +34,7 @@ func launchOwned(ctx context.Context, exe string, args []string, dir string, env
 	}
 	return p, nil
 }
+
+// launchProcess starts an owned child from an executable, its arguments,
+// working directory and environment.
+type launchProcess = func(context.Context, string, []string, string, []string) (processHandle, error)

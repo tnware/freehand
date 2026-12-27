@@ -21,7 +21,7 @@ func TestGGMLBackendAdmissionAndArguments(t *testing.T) {
 			if len(b.Archives) == 0 || b.Archives[0].Backend != backend {
 				t.Fatal("wrong bundle")
 			}
-			args, err := g.backendArguments(g.models[0].ID, g.specs[g.models[0].ID], t.TempDir(), 1234, backend)
+			args, err := g.arguments([]string{g.models[0].ID}, t.TempDir(), 1234, backend)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -39,6 +39,9 @@ func TestGGMLBackendAdmissionAndArguments(t *testing.T) {
 				}
 				if backend == "cuda" && (!slices.Contains(args, "CUDA0") || !slices.Contains(args, "--split-mode")) {
 					t.Fatal("unbounded devices", args)
+				}
+				if backend == "vulkan" && slices.Contains(args, "--device") {
+					t.Fatal("Vulkan must let llama.cpp prefer a dedicated card", args)
 				}
 				if backend == "metal" && (!slices.Contains(args, "Metal") || slices.Contains(args, "CUDA0")) {
 					t.Fatal("wrong Metal device", args)
@@ -75,11 +78,6 @@ func TestManagerBackendSwitchAdmission(t *testing.T) {
 	w.checkIdle = func() error { return errors.New("active speech") }
 	if err := m.InstallBackend(BackendRequest{InstanceID: i.ID, Backend: "cpu"}); err == nil {
 		t.Fatal("switched during active speech")
-	}
-	w.checkIdle = nil
-	w.adapter = newAdapter(t.TempDir())
-	if err := m.InstallBackend(BackendRequest{InstanceID: i.ID, Backend: "cpu"}); err == nil {
-		t.Fatal("changed unsupported NeMo adapter")
 	}
 }
 
