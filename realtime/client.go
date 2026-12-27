@@ -15,14 +15,14 @@ import (
 	"go.tnw.sh/freehand/pcm"
 )
 
-// Open admits the exact selected contract and completes configuration before
-// microphone capture starts. Credentials travel only in the upgrade header.
+// Open starts a session using the default HTTP transport. It has the same
+// lifecycle and callback requirements as [Client.Open].
 func Open(parent context.Context, cfg Options, key string, publish func(Update)) (*Session, error) {
 	return NewWithHTTPClient(nil).Open(parent, cfg, key, publish)
 }
 
-// Client owns an immutable HTTP-client snapshot for WebSocket upgrades.
-// Construct with NewWithHTTPClient; callers retain ownership of its transport.
+// Client uses a snapshot of HTTP client settings for WebSocket upgrades.
+// Construct it with [NewWithHTTPClient]. The caller owns the transport.
 type Client struct{ http *http.Client }
 
 // NewWithHTTPClient snapshots client configuration and always denies redirects.
@@ -34,8 +34,15 @@ func NewWithHTTPClient(client *http.Client) *Client {
 	return &Client{http: httptransport.SnapshotClient(client)}
 }
 
-// Open validates and snapshots one selected realtime request before connecting.
-// Publish runs synchronously in the response reader and must return promptly.
+// Open validates cfg, connects, and sends the session configuration. NeMo
+// acknowledges configuration before Open returns. vLLM can report a model
+// error later through [Session.Failed]. The key is sent only in the upgrade
+// header when cfg selects [AuthenticationModeAPIKey].
+//
+// If publish is non-nil, it runs synchronously in the response reader and
+// must return promptly. It must never wait for the session to finish.
+// Canceling parent stops network work. The caller must still stop capture
+// and close [Session.Input] before waiting for the result.
 func (c *Client) Open(parent context.Context, cfg Options, key string, publish func(Update)) (*Session, error) {
 	if err := cfg.Validate(key); err != nil {
 		return nil, err

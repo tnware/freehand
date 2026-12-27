@@ -110,7 +110,7 @@ func TestKokoroSpeechExplicitlyDisablesStreaming(t *testing.T) {
 			t.Error(body)
 		}
 		w.Header().Set("Content-Type", "audio/wav")
-		fmt.Fprint(w, "fixture")
+		w.Write(fixtureWAV(t))
 	}))
 	defer server.Close()
 	_, err := New().SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL + "/v1", AllowInsecureHTTP: true, APIKey: "", Headers: nil}, CompatibilityProfile: compatibility.KokoroFastAPI, Model: "kokoro", Voice: "af_heart", Input: "Fixed fixture", Speed: 1.25})

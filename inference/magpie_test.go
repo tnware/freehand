@@ -37,14 +37,14 @@ func TestMagpieSpeechRequestUsesQualifiedBufferedWAV(t *testing.T) {
 			t.Fatalf("request=%v", request)
 		}
 		w.Header().Set("Content-Type", "audio/wav")
-		w.Write([]byte("RIFFfixture"))
+		w.Write(fixtureWAV(t))
 	}))
 	defer server.Close()
-	request := SpeechRequest{CompatibilityProfile: compatibility.NeMoSpeechV1, ModelProfile: modelprofile.MagpieTTS, Model: "magpietts", Voice: "John", Input: "Bonjour.", Speed: 1, Options: modelprofile.SpeechOptions{Language: "fr-FR"}}
+	request := SpeechRequest{CompatibilityProfile: compatibility.NeMoSpeechV1, ModelProfile: modelprofile.MagpieTTS, Model: "magpietts", Voice: "John", Input: "Bonjour.", Options: modelprofile.SpeechOptions{Language: "fr-FR"}}
 	speechRequest1596 := request
 	speechRequest1596.Endpoint = Endpoint{BaseURL: server.URL + "/proxy/v1", AllowInsecureHTTP: true, APIKey: "selected-key", Headers: nil}
 	audio, err := New().SynthesizeSpeech(t.Context(), speechRequest1596)
-	if err != nil || string(audio) != "RIFFfixture" {
+	if err != nil || string(audio) != string(fixtureWAV(t)) {
 		t.Fatal(err)
 	}
 	wantLanguage = ""

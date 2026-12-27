@@ -23,6 +23,8 @@ func TestTranscriptionStreamCompletionContracts(t *testing.T) {
 		{"missing final text", delta + "data: {\"type\":\"transcript.text.done\"}\n\n", "partial", true, true},
 		{"null final text", delta + "data: {\"type\":\"transcript.text.done\",\"text\":null}\n\n", "partial", true, true},
 		{"missing delta", "data: {\"type\":\"transcript.text.delta\"}\n\n", "", true, true},
+		{"legacy after sentinel", legacy + "data: [DONE]\n\n" + legacy, "legacy", true, false},
+		{"final after sentinel", delta + "data: [DONE]\n\n" + done, "partial", true, false},
 		{"legacy EOF", legacy, "legacy", false, false},
 		{"legacy sentinel", legacy + "data: [DONE]\n\n", "legacy", false, false},
 		{"mixed stream still needs typed final", legacy + delta, "legacypartial", true, false},
@@ -60,5 +62,21 @@ func TestTranscriptionStreamReadFailurePreservesAcceptedText(t *testing.T) {
 	var unsupported *FileStreamUnsupportedError
 	if err == nil || result.Text != "accepted" || errors.As(err, &unsupported) {
 		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
+func TestTranscriptCannotChangeAfterCompletion(t *testing.T) {
+	const done = "data: {\"type\":\"transcript.text.done\",\"text\":\"first\"}\n\n"
+	for _, tc := range []struct{ name, extra string }{
+		{"late delta", `{"type":"transcript.text.delta","delta":"late"}`},
+		{"late segment", `{"text":"late"}`},
+		{"conflicting final", `{"type":"transcript.text.done","text":"changed"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := readTranscriptionSSE(strings.NewReader(done+"data: "+tc.extra+"\n\n"), "", func(string) { t.Error("published a late delta") })
+			if err == nil || result.Text != "" {
+				t.Fatalf("accepted late data: %#v, %v", result, err)
+			}
+		})
 	}
 }

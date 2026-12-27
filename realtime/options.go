@@ -9,21 +9,25 @@ import (
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/internal/httptransport"
 	"go.tnw.sh/freehand/modelprofile"
-	"go.tnw.sh/freehand/speechlanguage"
 )
 
 // AuthenticationMode explicitly selects whether a request sends a bearer token.
 type AuthenticationMode string
 
 const (
+	// AuthenticationModeAPIKey sends the key passed to [Open] as a bearer token.
 	AuthenticationModeAPIKey AuthenticationMode = "api-key"
-	AuthenticationModeNone   AuthenticationMode = "none"
+	// AuthenticationModeNone ignores the key passed to [Open].
+	AuthenticationModeNone AuthenticationMode = "none"
 )
 
-// Options is one immutable inference request, independent of application settings.
-// Credentials are passed separately to Open and are never returned in results.
-// TranscriptionOptions may include valid completed-transcription options; only
-// the selected realtime protocol's qualified controls are transmitted.
+// Options configures one recording. Set both profiles, the model name,
+// and an explicit authentication mode. BaseURL includes the API prefix,
+// such as https://speech.example/v1. Plain HTTP requires AllowInsecureHTTP.
+//
+// An empty Language requests automatic detection. Only NeMo accepts a
+// language hint. Use TranscriptionOptions.NeMo for its live controls and
+// Nemotron for vocabulary hints. [Open] rejects completed-file settings.
 type Options struct {
 	CompatibilityProfile compatibility.ID
 	ModelProfile         modelprofile.ID
@@ -62,17 +66,26 @@ func (o Options) Validate(key string) error {
 	if _, err := httptransport.Headers(o.Headers); err != nil {
 		return err
 	}
-	if _, err := modelprofile.Resolve(o.ModelProfile, o.CompatibilityProfile, compatibility.Realtime); err != nil {
+	contract, err := modelprofile.Resolve(o.ModelProfile, o.CompatibilityProfile, compatibility.Realtime)
+	if err != nil {
 		return err
 	}
-	if err := speechlanguage.Validate(o.Language); err != nil {
+	if err := modelprofile.ValidateLanguage(o.ModelProfile, compatibility.Realtime, o.Language, nil); err != nil {
 		return err
 	}
-	if err := modelprofile.ValidateTranscription(o.ModelProfile, o.CompatibilityProfile, o.Language, o.TranscriptionOptions); err != nil {
+	opts := o.TranscriptionOptions
+	if !contract.Capabilities.NeMoTranscriptionControls && opts.NeMo != (compatibility.NeMoOptions{}) {
+		return errors.New("this realtime profile does not support NeMo controls")
+	}
+	if err := opts.NeMo.Validate(); err != nil {
 		return err
+	}
+	opts.NeMo = compatibility.NeMoOptions{}
+	if opts != (compatibility.TranscriptionOptions{}) {
+		return errors.New("completed transcription settings are unavailable in realtime")
 	}
 	if o.ModelProfile == modelprofile.Nemotron35 {
-		return modelprofile.ValidateNemotron(o.Language, o.Nemotron)
+		return modelprofile.ValidateNemotronOptions(o.Nemotron)
 	}
 	if o.Nemotron != (modelprofile.NemotronOptions{}) {
 		return errors.New("realtime vocabulary strength requires the Nemotron model profile")

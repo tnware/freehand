@@ -2,32 +2,52 @@ package modelprofile
 
 import "go.tnw.sh/freehand/compatibility"
 
+// One row per executable role, in presentation order. A blank backend allows
+// any server implementing that role. Each builder returns fresh nested slices.
+type modelDefinition struct {
+	id      ID
+	role    compatibility.Role
+	backend compatibility.ID
+	build   func() Profile
+}
+
+var definitions = []modelDefinition{
+	{Generic, compatibility.Transcription, "", genericTranscription},
+	{Generic, compatibility.Speech, "", genericSpeech},
+	{Generic, compatibility.PostProcessing, "", genericCleanup},
+	{S1Mini, compatibility.PostProcessing, "", s1MiniProfile},
+	{Nemotron35, compatibility.Transcription, compatibility.NeMoSpeechV1, nemotronProfile},
+	{Nemotron35, compatibility.Realtime, compatibility.NeMoSpeechV1, nemotronProfile},
+	{ParakeetTDT, compatibility.Transcription, compatibility.NeMoSpeechV1, parakeetProfile},
+	{MagpieTTS, compatibility.Speech, compatibility.NeMoSpeechV1, magpieTTSProfile},
+	{Qwen3ASR, compatibility.Transcription, compatibility.VLLM, func() Profile { return qwenProfile(compatibility.Transcription) }},
+	{Qwen3ASR, compatibility.Realtime, compatibility.VLLM, func() Profile { return qwenProfile(compatibility.Realtime) }},
+	{CohereTranscribe, compatibility.Transcription, compatibility.VLLM, cohereProfile},
+	{VoxtralRealtime, compatibility.Transcription, compatibility.VLLM, voxtralProfile},
+	{VoxtralRealtime, compatibility.Realtime, compatibility.VLLM, voxtralProfile},
+	{Qwen3TTS, compatibility.Speech, compatibility.VLLMOmni, qwenTTSProfile},
+}
+
+func lookup(id ID, role compatibility.Role) (modelDefinition, bool) {
+	id = Effective(id)
+	for _, d := range definitions {
+		if d.id == id && d.role == role {
+			return d, true
+		}
+	}
+	return modelDefinition{}, false
+}
+
 // Profiles returns independently owned metadata for qualified models on one
 // backend and operation. Unsupported combinations return an empty slice.
 func Profiles(backend compatibility.ID, role compatibility.Role) []Profile {
-	ids := []ID{Generic}
-	if role == compatibility.Transcription && backend == compatibility.VLLM {
-		ids = append(ids, Qwen3ASR, CohereTranscribe, VoxtralRealtime)
-	}
-	if role == compatibility.Transcription && backend == compatibility.NeMoSpeechV1 {
-		ids = append(ids, Nemotron35, ParakeetTDT)
-	}
-	if role == compatibility.Realtime {
-		ids = []ID{Nemotron35, Qwen3ASR, VoxtralRealtime}
-	}
-	if role == compatibility.Speech && backend == compatibility.NeMoSpeechV1 {
-		ids = append(ids, MagpieTTS)
-	}
-	if role == compatibility.Speech && backend == compatibility.VLLMOmni {
-		ids = append(ids, Qwen3TTS)
-	}
-	if role == compatibility.PostProcessing {
-		ids = append(ids, S1Mini)
-	}
-	result := make([]Profile, 0, len(ids))
-	for _, id := range ids {
-		if p, err := Resolve(id, backend, role); err == nil {
-			result = append(result, p.Profile)
+	result := []Profile{}
+	for _, d := range definitions {
+		if d.role != role {
+			continue
+		}
+		if c, err := Resolve(d.id, backend, role); err == nil {
+			result = append(result, c.Profile)
 		}
 	}
 	return result

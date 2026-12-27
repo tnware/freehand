@@ -24,6 +24,7 @@ func TestRequestAdmissionPrecedesTransportAndAudioRead(t *testing.T) {
 		{"bearer newline", inference.Endpoint{BaseURL: securityBase, APIKey: "private\nvalue"}},
 		{"authorization override", inference.Endpoint{BaseURL: securityBase, APIKey: securityKey, Headers: map[string]string{"Authorization": "Bearer private"}}},
 		{"secret custom header", inference.Endpoint{BaseURL: securityBase, Headers: map[string]string{"X-API-Key": "private"}}},
+		{"response negotiation", inference.Endpoint{BaseURL: securityBase, Headers: map[string]string{"aCCePt": "application/json"}}},
 		{"protocol override", inference.Endpoint{BaseURL: securityBase, Headers: map[string]string{"Content-Type": "private"}}},
 		{"duplicate custom header", inference.Endpoint{BaseURL: securityBase, Headers: map[string]string{"X-Tenant": "one", "x-tenant": "two"}}},
 	}

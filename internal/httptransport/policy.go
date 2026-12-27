@@ -53,7 +53,12 @@ func Headers(headers map[string]string) (map[string]string, error) {
 	if len(headers) > 32 {
 		return nil, errors.New("at most 32 custom headers are allowed")
 	}
-	blocked := map[string]bool{"authorization": true, "host": true, "content-type": true, "content-length": true, "cookie": true, "connection": true, "keep-alive": true, "proxy-authenticate": true, "proxy-authorization": true, "te": true, "trailer": true, "transfer-encoding": true, "upgrade": true}
+	blocked := map[string]bool{
+		"accept": true, "authorization": true, "host": true, "content-type": true,
+		"content-length": true, "cookie": true, "connection": true, "keep-alive": true,
+		"proxy-authenticate": true, "proxy-authorization": true, "te": true,
+		"trailer": true, "transfer-encoding": true, "upgrade": true,
+	}
 	seen := make(map[string]bool, len(headers))
 	total := 0
 	for name, value := range headers {

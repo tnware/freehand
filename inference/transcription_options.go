@@ -10,11 +10,15 @@ import (
 	"go.tnw.sh/freehand/modelprofile"
 )
 
-func validateTranscriptionOptions(profile modelprofile.ID, backend compatibility.ID, options compatibility.TranscriptionOptions) error {
-	if err := modelprofile.ValidateTranscription(profile, backend, "", options); err != nil {
-		return &Error{Kind: "invalid_settings", Message: err.Error()}
+func prepareTranscription(profile modelprofile.ID, backend compatibility.ID, model, language string, options compatibility.TranscriptionOptions) (compatibility.Contract, string, error) {
+	contract, field, err := modelprofile.PrepareTranscription(profile, backend, language, options)
+	if err != nil {
+		return compatibility.Contract{}, "", &Error{Kind: "invalid_settings", Message: err.Error()}
 	}
-	return nil
+	if !contract.Capabilities.ServerLoadedModel && strings.TrimSpace(model) == "" {
+		return compatibility.Contract{}, "", &Error{Kind: "invalid_settings", Message: "choose a transcription model"}
+	}
+	return contract, field, nil
 }
 
 func writeTranscriptionOptions(mw *multipart.Writer, options compatibility.TranscriptionOptions) error {

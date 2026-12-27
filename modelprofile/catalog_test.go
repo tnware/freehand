@@ -76,3 +76,20 @@ func TestProfilesOwnNestedMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestDefinitionsAreUniqueAndExecutable(t *testing.T) {
+	seen := map[compatibility.Role]map[ID]bool{}
+	for _, d := range definitions {
+		if seen[d.role] == nil {
+			seen[d.role] = map[ID]bool{}
+		}
+		if seen[d.role][d.id] {
+			t.Fatalf("duplicate %s/%s", d.role, d.id)
+		}
+		seen[d.role][d.id] = true
+		contract, err := Resolve(d.id, d.backend, d.role)
+		if err != nil || contract.ID != d.id || contract.Backend.Path == "" {
+			t.Fatalf("invalid definition %s/%s: %v", d.role, d.id, err)
+		}
+	}
+}

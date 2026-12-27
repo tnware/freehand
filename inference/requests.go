@@ -8,11 +8,14 @@ import (
 	"go.tnw.sh/freehand/modelprofile"
 )
 
-// Endpoint is one request's selected transport and transient credentials.
+// Endpoint identifies the server and credentials for one operation. BaseURL
+// includes the API prefix, such as https://speech.example/v1. Plain HTTP
+// requires AllowInsecureHTTP even for a loopback address.
+//
 // APIKey is the only bearer-credential input. Headers cannot override protocol
 // or authentication headers. Both secrets and custom headers are excluded from
-// JSON. Do not persist or log request values. Callers must not mutate Headers
-// concurrently with admission; admitted requests own a copy.
+// JSON. Do not persist or log request values. The client copies Headers at
+// the start of a call. Do not mutate the map while it is being copied.
 type Endpoint struct {
 	BaseURL           string
 	AllowInsecureHTTP bool
@@ -35,6 +38,9 @@ func (e Endpoint) snapshot() (Endpoint, error) {
 	return e, nil
 }
 
+// TranscriptionRequest describes a WAV recording up to 8 MiB. Zero profile IDs
+// select the generic server and model contracts. Model is required unless the
+// selected server contract uses an already loaded model.
 type TranscriptionRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID
@@ -45,10 +51,13 @@ type TranscriptionRequest struct {
 	WAV                  []byte `json:"-"`
 }
 
-// FileTranscriptionRequest borrows Reader until TranscribeFile returns. The host
-// owns closing it. Read and callbacks must return promptly; canceling a context
-// cannot interrupt an arbitrary io.Reader. If Read can block, the host must
-// arrange for cancellation to close/unblock it before waiting for this method.
+// FileTranscriptionRequest describes a stored recording. Set Size to the exact
+// positive number of bytes available from Reader. Stream requests incremental
+// transcript events from a backend and model that support file streaming.
+//
+// [Client.TranscribeFile] borrows Reader until it returns. The caller closes
+// the reader. If Read can block, arrange to unblock it on cancellation because
+// a context alone cannot interrupt an arbitrary [io.Reader].
 type FileTranscriptionRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID
@@ -63,6 +72,8 @@ type FileTranscriptionRequest struct {
 	Callbacks            FileTranscriptionCallbacks `json:"-"`
 }
 
+// ChatRequest carries an explicit chat instruction and input. Callers choose
+// whether to run cleanup and retain the original text on failure.
 type ChatRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID
@@ -73,12 +84,17 @@ type ChatRequest struct {
 	UserPrompt           string
 }
 
+// MetadataRequest selects a model inventory or health check. Leave HealthPath
+// empty to check whether Model appears in the inventory. A nonempty HealthPath
+// selects a health check relative to the endpoint's API prefix.
 type MetadataRequest struct {
 	Endpoint   Endpoint
 	HealthPath string
 	Model      string
 }
 
+// ProfileMetadataRequest adds backend and role selection to a metadata check.
+// For NeMo, leave Role empty to include models across all advertised tasks.
 type ProfileMetadataRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID
@@ -87,6 +103,9 @@ type ProfileMetadataRequest struct {
 	Model                string
 }
 
+// VoicesRequest selects a speech backend for voice discovery. Supply Model
+// for a model-specific lookup on NeMo or Speaches. Check [VoicesResult.Scope]
+// before associating the returned voices with a model.
 type VoicesRequest struct {
 	Endpoint             Endpoint
 	CompatibilityProfile compatibility.ID

@@ -23,26 +23,23 @@ func constrain(backend, model compatibility.Capabilities) compatibility.Capabili
 	return backend
 }
 
+// Resolve returns the intersection of the model's behavior and the selected wire contract.
 func Resolve(id ID, backend compatibility.ID, role compatibility.Role) (Contract, error) {
-	if (id == Qwen3ASR || id == CohereTranscribe || id == VoxtralRealtime) && backend != compatibility.VLLM {
-		return Contract{}, errors.New("this model profile requires the vLLM backend")
+	d, ok := lookup(id, role)
+	if !ok {
+		return Contract{}, errors.New("model profile is not supported for this operation")
 	}
-	if (id == Nemotron35 || id == ParakeetTDT || id == MagpieTTS) && backend != compatibility.NeMoSpeechV1 {
-		return Contract{}, errors.New("this model profile requires the NeMo-Speech.cpp backend")
-	}
-	if id == Qwen3TTS && backend != compatibility.VLLMOmni {
-		return Contract{}, errors.New("Qwen3-TTS profile requires the vLLM-Omni backend")
-	}
-	p, err := definition(id, role)
-	if err != nil {
-		return Contract{}, err
+	if d.backend != "" && d.backend != backend {
+		return Contract{}, errors.New("model profile requires the " + string(d.backend) + " backend")
 	}
 	wire, err := compatibility.Resolve(backend, role)
 	if err != nil {
 		return Contract{}, err
 	}
+	p := d.build()
+	controls := backend == compatibility.NeMoSpeechV1 && p.Capabilities.NeMoTranscriptionControls
 	p.Capabilities = constrain(wire.Capabilities, p.Capabilities)
-	p.Capabilities.NeMoTranscriptionControls = backend == compatibility.NeMoSpeechV1 && (id == Nemotron35 || id == ParakeetTDT)
+	p.Capabilities.NeMoTranscriptionControls = controls
 	wire.Capabilities = p.Capabilities
 	return Contract{Profile: p, Backend: wire}, nil
 }

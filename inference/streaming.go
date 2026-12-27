@@ -26,6 +26,7 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 	var completed *string
 	var metadata ResponseMetadata
 	typedStream := false
+	ended := false
 	// Only already accepted, credential-checked text may survive an incomplete
 	// response. Keep this a response failure, not evidence to disable streaming.
 	incomplete := func(message string) (TranscriptionResult, error) {
@@ -44,7 +45,14 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
+		if data == "" {
+			continue
+		}
+		if ended {
+			return incomplete("transcription stream continued after completion")
+		}
+		if data == "[DONE]" {
+			ended = true
 			continue
 		}
 		dataEvents++
@@ -67,6 +75,16 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 		}
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
+		}
+		if completed != nil {
+			switch event.Type {
+			case "transcript.text.delta", "transcript.text.done":
+				return incomplete("transcription data followed its final event")
+			case "":
+				if event.Text != nil {
+					return incomplete("transcription segment followed its final event")
+				}
+			}
 		}
 		switch event.Type {
 		case "transcript.text.delta":

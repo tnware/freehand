@@ -14,21 +14,30 @@ import (
 	"go.tnw.sh/freehand/modelprofile"
 )
 
+// MaxDiscoveredVoices limits the number of distinct voices returned per lookup.
 const MaxDiscoveredVoices = 500
 
+// VoiceScope identifies which inventory supplied the voices.
 type VoiceScope string
 
 const (
-	VoiceScopeModel  VoiceScope = "model"
+	// VoiceScopeModel identifies voices advertised for one model.
+	VoiceScopeModel VoiceScope = "model"
+	// VoiceScopeServer identifies server-wide voices that may vary by model.
 	VoiceScopeServer VoiceScope = "server"
 )
 
+// Voice describes an advertised speaker. Use ID in [SpeechRequest.Voice].
+// Name defaults to ID and Language may be empty.
 type Voice struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Language string `json:"language"`
 }
 
+// VoicesResult reports voice discovery for one backend. An empty ErrorKind
+// indicates success. Truncated means additional voices exceeded the limit.
+// Languages contains supported locales advertised by a NeMo speech model.
 type VoicesResult struct {
 	Languages           []string   `json:"languages,omitempty"`
 	Voices              []Voice    `json:"voices"`
@@ -39,9 +48,10 @@ type VoicesResult struct {
 	Truncated           bool       `json:"truncated"`
 }
 
-// ListVoices reads bounded provider metadata, never loads or invokes a model.
-// Speaches model metadata is preferred; older servers and aliases can use its
-// server-wide voice list without claiming that it belongs to the selected model.
+// ListVoices reads voice metadata without loading or invoking a model.
+// Speaches can fall back to a server-wide list when model metadata is
+// unavailable. NeMo returns only model-specific voices. A backend without
+// voice discovery returns "unsupported" in [VoicesResult.ErrorKind].
 func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result VoicesResult) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
@@ -68,12 +78,7 @@ func (c *Client) ListVoices(ctx context.Context, input VoicesRequest) (result Vo
 			return nil, false
 		}
 		req.Header.Set("Accept", "application/json")
-		if key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
-		for name, value := range selected.Headers {
-			req.Header.Set(name, value)
-		}
+		selected.applyHeaders(req)
 		resp, err := c.http.Do(req)
 		if err != nil {
 			result.ErrorKind = metadataNetworkErrorKind(err)

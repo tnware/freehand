@@ -108,10 +108,7 @@ func testVLLMProtocol(t *testing.T, profile modelprofile.ID) {
 			cfg.CompatibilityProfile = compatibility.VLLM
 			cfg.ModelProfile = profile
 			cfg.Language = "auto"
-			// Completed hints are saved but must never leak into realtime messages.
-			if profile == modelprofile.Qwen3ASR {
-				cfg.TranscriptionOptions = compatibility.TranscriptionOptions{Prompt: "private context", TemperatureOverride: true, Temperature: .3}
-			}
+
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var updates []Update
@@ -176,5 +173,23 @@ func TestVLLMRequiresExplicitModelProfileBeforeConnecting(t *testing.T) {
 	cfg.CompatibilityProfile = compatibility.VLLM
 	if _, err := Open(t.Context(), cfg, "", nil); err == nil {
 		t.Fatal("unqualified profile admitted")
+	}
+}
+
+func TestVLLMRejectsUnsupportedRealtimeControls(t *testing.T) {
+	cfg := validOptions()
+	cfg.CompatibilityProfile = compatibility.VLLM
+	cfg.ModelProfile = modelprofile.Qwen3ASR
+	if err := cfg.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Language = "fr"
+	if cfg.Validate("") == nil {
+		t.Fatal("accepted a language hint for automatic detection")
+	}
+	cfg.Language = "auto"
+	cfg.TranscriptionOptions = compatibility.TranscriptionOptions{Prompt: "private context", TemperatureOverride: true, Temperature: .3}
+	if cfg.Validate("") == nil {
+		t.Fatal("accepted completed-only controls")
 	}
 }

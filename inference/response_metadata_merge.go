@@ -4,6 +4,10 @@ import (
 	"go.tnw.sh/freehand/speechlanguage"
 )
 
+// Add merges other into m, summing available usage and timing values.
+// Start with a zero [ResponseMetadata]. Each addition counts as one request
+// unless other already has a nonzero RequestCount. Combining responses drops
+// individual request and response IDs and the creation timestamp.
 func (m *ResponseMetadata) Add(other ResponseMetadata) {
 	if other.RequestCount == 0 {
 		other.RequestCount = 1
