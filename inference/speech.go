@@ -91,7 +91,7 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	}
 	audio, err := io.ReadAll(io.LimitReader(resp.Body, maxSpeechResponse+1))
 	if err != nil {
-		return nil, &Error{Kind: "response", Message: "speech audio could not be read"}
+		return nil, responseFailure(err, ctx, "speech generation", "speech audio could not be read")
 	}
 	if len(audio) > maxSpeechResponse {
 		zeroBytes(audio)

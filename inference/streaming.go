@@ -74,6 +74,10 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 			SystemFingerprint string          `json:"system_fingerprint"`
 		}
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
+			// The scanner yields a truncated last line after a read error.
+			if scanner.Err() != nil {
+				return incomplete("transcription stream could not be read")
+			}
 			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
 		}
 		if completed != nil {

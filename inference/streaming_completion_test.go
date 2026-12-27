@@ -65,6 +65,14 @@ func TestTranscriptionStreamReadFailurePreservesAcceptedText(t *testing.T) {
 	}
 }
 
+func TestConnectionLossMidEventIsNotUnsupported(t *testing.T) {
+	reader := io.MultiReader(strings.NewReader("data: {\"type\":\"transcript.text.delta\",\"delta\":\"accepted\"}\n\ndata: {\"type\":\"trans"), interruptedStream{})
+	result, err := readTranscriptionSSE(reader, "", nil)
+	if failure, ok := errors.AsType[*Error](err); !ok || failure.Kind != "response" || result.Text != "accepted" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
 func TestTranscriptCannotChangeAfterCompletion(t *testing.T) {
 	const done = "data: {\"type\":\"transcript.text.done\",\"text\":\"first\"}\n\n"
 	for _, tc := range []struct{ name, extra string }{

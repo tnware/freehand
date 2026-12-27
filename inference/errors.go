@@ -33,7 +33,7 @@ func (e *Error) Error() string {
 // DiagnosticKind exposes only the bounded client classification to logs.
 func (e *Error) DiagnosticKind() string { return e.Kind }
 
-func requestFailure(err error, ctx context.Context, operation string) error {
+func requestFailure(err error, ctx context.Context, operation string) *Error {
 	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
 		return &Error{Kind: "cancelled", Message: operation + " cancelled"}
 	}
@@ -45,6 +45,15 @@ func requestFailure(err error, ctx context.Context, operation string) error {
 		return &Error{Kind: "timeout", Message: operation + " timed out"}
 	}
 	return &Error{Kind: "network", Message: operation + " failed"}
+}
+
+// responseFailure keeps cancellation and deadlines distinguishable from a
+// connection that failed while the response body was being read.
+func responseFailure(err error, ctx context.Context, operation, message string) *Error {
+	if failure := requestFailure(err, ctx, operation); failure.Kind != "network" {
+		return failure
+	}
+	return &Error{Kind: "response", Message: message}
 }
 
 // FileStreamUnsupportedError indicates that a profile, server, or response

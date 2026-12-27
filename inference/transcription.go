@@ -55,7 +55,7 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 	defer resp.Body.Close()
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
-		return TranscriptionResult{}, &Error{Kind: "response", Message: "transcription response could not be read"}
+		return TranscriptionResult{}, responseFailure(err, ctx, "transcription request", "transcription response could not be read")
 	}
 	if len(bodyBytes) > maxResponse {
 		return TranscriptionResult{}, &Error{Kind: "response_too_large", Message: "response exceeds 1 MiB"}

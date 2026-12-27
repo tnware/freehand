@@ -74,7 +74,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
-		return ChatCompletionResult{}, &Error{Kind: "response", Message: "post-processing response could not be read"}
+		return ChatCompletionResult{}, responseFailure(err, ctx, "post-processing request", "post-processing response could not be read")
 	}
 	if len(responseBody) > maxResponse {
 		return ChatCompletionResult{}, &Error{Kind: "response_too_large", Message: "post-processing response exceeds 1 MiB"}

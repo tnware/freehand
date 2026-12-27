@@ -2,6 +2,7 @@ package inference
 
 import (
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -38,9 +39,9 @@ type FileTranscriptionCallbacks struct {
 // and also accepts a completed JSON response. It never retries the upload
 // to negotiate streaming.
 //
-// Check the error before using the transcript. An interrupted stream may
-// leave partial text in the result. For incompatible events, check
-// [FileStreamUnsupportedError.PartialText] instead.
+// Check the error before using the transcript. A stream that fails, times out,
+// or is canceled may leave partial text in the result. For incompatible
+// events, check [FileStreamUnsupportedError.PartialText] instead.
 func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequest) (TranscriptionResult, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
@@ -113,10 +114,12 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Stopping an unfinished upload closes the connection, which can discard
+		// the rest of the response. Read the reason for a stream rejection first.
+		rejected := stream && rejectsStreaming(resp)
 		_ = pipeReader.Close()
 		<-writeDone
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxStreamRejection+1))
-		if stream && len(body) <= maxStreamRejection && rejectsStreamingParameter(resp.StatusCode, body) {
+		if rejected {
 			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "stream_parameter_rejected"}
 		}
 		message := "transcription request failed"
@@ -149,11 +152,15 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	// Only the transport closes a successful request body. It may still be
 	// consuming EOF after the writer has reported completion.
 	writeErr := <-writeDone
-	if ctx.Err() != nil {
-		return TranscriptionResult{}, requestFailure(ctx.Err(), ctx, "audio file transcription")
-	}
 	if writeErr != nil && err == nil {
+		if ctx.Err() != nil {
+			return TranscriptionResult{}, requestFailure(ctx.Err(), ctx, "audio file transcription")
+		}
 		return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
+	}
+	// Report why the stream ended, but keep the text accepted before then.
+	if failure, ok := errors.AsType[*Error](err); ok && failure.Kind == "response" && ctx.Err() != nil {
+		err = requestFailure(ctx.Err(), ctx, "audio file transcription")
 	}
 	if key != "" && strings.Contains(result.Text, key) {
 		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
