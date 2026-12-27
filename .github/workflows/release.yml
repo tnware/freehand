@@ -13,12 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  checks:
-    if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/ci.yml
-
   release-please:
-    needs: checks
     if: github.repository == 'tnware/freehand' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

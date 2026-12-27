@@ -2,20 +2,59 @@ name: Library checks
 
 on:
   pull_request:
-  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: library-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  review:
+    name: Check changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      library: ${{ steps.changes.outputs.library }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check release metadata
+        run: |
+          jq -e '.["release-type"] == "go" and (.packages | has("."))' release-please-config.json
+          jq -e 'type == "object" and (length == 0 or (.["."] | type == "string"))' .release-please-manifest.json
+      - name: Check the PR diff and select tests
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          # The first parent of GitHub's test merge is the PR base.
+          git diff --check HEAD^1 HEAD
+          # Run the full matrix for every path except known non-library files.
+          if git diff --quiet HEAD^1 HEAD -- . \
+            ':(exclude,glob)*.md' ':(exclude,glob)**/README.md' \
+            ':(exclude).github/pull_request_template.md' \
+            ':(exclude,glob).github/workflows/*.yml' ':(exclude,glob).github/workflows/*.yaml' \
+            ':(exclude)release-please-config.json' ':(exclude).release-please-manifest.json'; then
+            echo "library=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "library=true" >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --quiet HEAD^1 HEAD -- .github/workflows; then
+            GOWORK=off go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          fi
+
   deterministic:
+    needs: review
+    if: github.event_name == 'workflow_dispatch' || needs.review.outputs.library == 'true'
     name: Deterministic tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 2
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15]
     env:
@@ -35,6 +74,7 @@ jobs:
           go-version-file: go.mod
           cache: ${{ !env.ACT }}
       - name: Check formatting and module hygiene
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           unformatted="$(gofmt -l .)"
@@ -44,7 +84,6 @@ jobs:
           fi
           go mod tidy -diff
           go mod verify
-          git diff --check
       - name: Test contracts, ownership, and examples
         run: go test -mod=readonly -parallel=2 -timeout=5m ./...
       - name: Race checks on supported native runners
