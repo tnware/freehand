@@ -31,15 +31,34 @@ func (r *progressReader) Read(p []byte) (int, error) {
 // Keep the encoded fields identical between content-length calculation,
 // streaming uploads and in-memory recordings.
 type transcriptionForm struct {
-	filename, model, language string
-	stream                    bool
-	options                   compatibility.TranscriptionOptions
-	contract                  compatibility.Contract
+	filename, model, language       string
+	stream, diarization, standalone bool
+	options                         compatibility.TranscriptionOptions
+	contract                        compatibility.Contract
 }
 
 func (f transcriptionForm) write(mw *multipart.Writer, file io.Reader) error {
+	if !f.standalone {
+		if err := f.writeFields(mw); err != nil {
+			return err
+		}
+	}
+	part, err := mw.CreateFormFile("file", f.filename)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(part, file)
+	return err
+}
+
+func (f transcriptionForm) writeFields(mw *multipart.Writer) error {
 	contract, options := f.contract, f.options
 	if contract.ID == compatibility.NeMoSpeechV1 {
+		if f.diarization {
+			if err := mw.WriteField("diarization", "true"); err != nil {
+				return err
+			}
+		}
 		if err := writeNeMoOptions(mw, options.NeMo); err != nil {
 			return err
 		}
@@ -67,15 +86,7 @@ func (f transcriptionForm) write(mw *multipart.Writer, file io.Reader) error {
 			return err
 		}
 	}
-	if err := writeTranscriptionOptions(mw, options); err != nil {
-		return err
-	}
-	part, err := mw.CreateFormFile("file", f.filename)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(part, file)
-	return err
+	return writeTranscriptionOptions(mw, options)
 }
 
 func (f transcriptionForm) contentLength(boundary string, size int64) (int64, error) {

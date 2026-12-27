@@ -22,6 +22,7 @@ const (
 type Role string
 
 const (
+	Diarization    Role = "diarization"
 	Transcription  Role = "transcription"
 	PostProcessing Role = "post-processing"
 	Speech         Role = "speech"
@@ -30,6 +31,7 @@ const (
 // Capabilities are the implemented wire contract. Model-specific advanced
 // parameters must acquire their own qualified rules before being exposed.
 type Capabilities struct {
+	FileDiarization             bool `json:"fileDiarization"`
 	NeMoTranscriptionControls   bool `json:"nemoTranscriptionControls"`
 	Realtime                    bool `json:"realtime"`
 	ServerLoadedModel           bool `json:"serverLoadedModel"`
@@ -60,6 +62,7 @@ type Profile struct {
 
 // Catalog groups server profiles by operation, including unavailable adapters.
 type Catalog struct {
+	Diarization    []Profile `json:"diarization"`
 	Realtime       []Profile `json:"realtime"`
 	Transcription  []Profile `json:"transcription"`
 	PostProcessing []Profile `json:"postProcessing"`
@@ -82,7 +85,7 @@ func Effective(id ID) ID {
 
 // Profiles returns a fresh catalog that callers can filter or reorder.
 func Profiles() Catalog {
-	return Catalog{Realtime: realtimeProfiles(), Transcription: options(Transcription), PostProcessing: options(PostProcessing), Speech: options(Speech)}
+	return Catalog{Diarization: options(Diarization), Realtime: realtimeProfiles(), Transcription: options(Transcription), PostProcessing: options(PostProcessing), Speech: options(Speech)}
 }
 
 func options(role Role) []Profile {
@@ -92,6 +95,10 @@ func options(role Role) []Profile {
 	caps := Capabilities{}
 	genericDescription := ""
 	switch role {
+	case Diarization:
+		return []Profile{{ID: NeMoSpeechV1, Label: "NeMo-Speech.cpp", Available: true,
+			Description:  "Standalone speaker activity with a loaded diarizer on v0.4.0.",
+			Capabilities: Capabilities{ServerLoadedModel: true}}}
 	case Transcription:
 		caps = Capabilities{FileStreaming: true, TypedTranscriptionEvents: true, LegacyTranscriptionSegments: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}
 		genericDescription = "Completed transcription and optional file streaming. Preserves support for typed events and legacy text segments; streaming and language hints depend on the selected model."
@@ -123,7 +130,7 @@ func options(role Role) []Profile {
 	switch role {
 	case Transcription:
 		result = append(result,
-			Profile{ID: NeMoSpeechV1, Label: "NeMo-Speech.cpp", Available: true, Description: "Completed transcription and qualified realtime dictation with the server-loaded speech model; v0.4.0.", Capabilities: Capabilities{ServerLoadedModel: true, LanguageHint: true, Realtime: true}},
+			Profile{ID: NeMoSpeechV1, Label: "NeMo-Speech.cpp", Available: true, Description: "Completed transcription and qualified realtime dictation with the server-loaded speech model; v0.4.0.", Capabilities: Capabilities{ServerLoadedModel: true, LanguageHint: true, Realtime: true, FileDiarization: true}},
 			Profile{ID: WhisperCPP, Label: "whisper.cpp", Available: true, Description: "Completed transcription through the native /inference route. Uses the model already loaded by the server; connection checks use /health. File streaming is unavailable.", Capabilities: Capabilities{ServerLoadedModel: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
 			Profile{ID: LlamaCPP, Label: "llama.cpp", Available: true, Description: "Completed transcription and file streams with audio models such as Qwen3-ASR, and realtime dictation with Voxtral; b13171.", Capabilities: Capabilities{Realtime: true, FileStreaming: true, TypedTranscriptionEvents: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
 			Profile{ID: VLLM, Label: "vLLM", Available: true, Description: "Completed transcription, file streams, and Qwen3-ASR and Voxtral realtime. Context, language, and temperature depend on the model and mode; v0.28.0.", Capabilities: Capabilities{Realtime: true, FileStreaming: true, VLLMTranscriptionEvents: true, LanguageHint: true, TranscriptionPrompt: true, TranscriptionTemperature: true}},
@@ -151,6 +158,9 @@ func Resolve(id ID, role Role) (Contract, error) {
 			return Contract{}, errors.New("dedicated compatibility profile is not implemented")
 		}
 		route := "chat/completions"
+		if role == Diarization {
+			route = "audio/diarizations"
+		}
 		if role == Realtime {
 			route = "realtime"
 			if profile.ID == NeMoSpeechV1 {

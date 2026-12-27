@@ -2,6 +2,7 @@ package inference
 
 import (
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -52,35 +53,100 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	if err != nil {
 		return TranscriptionResult{}, err
 	}
+	if input.Diarization && (stream || !contract.Capabilities.FileDiarization) {
+		return TranscriptionResult{}, &Error{Kind: "invalid_settings", Message: "speaker labels require a supported completed file profile"}
+	}
 	if stream && !contract.Capabilities.FileStreaming {
 		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "profile_streaming_unavailable"}
 	}
+	form := transcriptionForm{
+		filename: filename, model: model, language: language, stream: stream,
+		diarization: input.Diarization, options: input.Options, contract: contract,
+	}
+
+	var result TranscriptionResult
+	var headers http.Header
+	var decoded bool
+	err = c.uploadFile(ctx, selected, form, r, size, callbacks, func(resp *http.Response) error {
+		decoded = true
+		headers = resp.Header
+		var err error
+		if input.Diarization {
+			result, err = readSpeakerTranscript(ctx, resp.Body, input.ModelProfile, key)
+			return err
+		}
+		if stream && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+			result, err = readTranscriptionSSEContract(ctx, resp.Body, key, callbacks.Delta, contract.Capabilities)
+		} else {
+			result, err = readTranscriptionJSON(ctx, resp.Body, maxFileResponse, key)
+			if err == nil && stream {
+				if callbacks.StreamBuffered != nil {
+					callbacks.StreamBuffered()
+				}
+				if looksLikeBufferedTranscriptionSSE(result.Text) {
+					result, err = readTranscriptionSSEContract(ctx, strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
+				} else if callbacks.StreamUnsupported != nil {
+					callbacks.StreamUnsupported("completed_json")
+				}
+			}
+		}
+
+		return err
+	})
+	// Only a decoded response can carry recoverable text. A failed
+	// multipart writer invalidates even a peer's early success.
+	failure, _ := errors.AsType[*Error](err)
+	if !decoded || (failure != nil && failure.Kind == "request") || (err != nil && input.Diarization) {
+		return TranscriptionResult{}, err
+	}
+	if key != "" && strings.Contains(result.Text, key) {
+		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+	}
+	if err == nil && input.ModelProfile == modelprofile.Nemotron35 {
+		var detected string
+		result.Text, detected = modelprofile.StripNemotronLanguageTag(result.Text)
+		result.Metadata.DetectedLanguages = mergeLanguages(result.Metadata.DetectedLanguages, []string{detected})
+	}
+	result.Text = strings.TrimSpace(result.Text)
+	if result.Metadata.RequestID == "" {
+		result.Metadata.RequestID = metadataFromHeaders(headers, key).RequestID
+	}
+	result.Metadata.RequestCount = 1
+	result.Metadata = sanitizeResponseMetadata(result.Metadata, key)
+	// A failed stream can carry accepted partial text for manual recovery.
+	// The caller must retain the error and must not process it as a success.
+	return result, err
+}
+
+// uploadFile owns the pipe until both response decoding and the writer have
+// finished. Standalone activity and file transcription use the same lifecycle.
+func (c *Client) uploadFile(
+	ctx context.Context, selected Endpoint, form transcriptionForm,
+	r io.Reader, size int64, callbacks FileTranscriptionCallbacks, decode func(*http.Response) error,
+) error {
+	stream := form.stream
 	if r == nil {
-		return TranscriptionResult{}, &Error{Kind: "invalid_file", Message: "audio file reader is missing"}
+		return &Error{Kind: "invalid_file", Message: "audio file reader is missing"}
 	}
 	if size <= 0 {
-		return TranscriptionResult{}, &Error{Kind: "invalid_file", Message: "audio file is empty"}
+		return &Error{Kind: "invalid_file", Message: "audio file is empty"}
 	}
 	pipeReader, pipeWriter := io.Pipe()
 	mw := multipart.NewWriter(pipeWriter)
-	form := transcriptionForm{
-		filename: filename, model: model, language: language, stream: stream,
-		options: input.Options, contract: contract,
-	}
 	contentLength, err := form.contentLength(mw.Boundary(), size)
 	if err != nil {
 		_ = pipeReader.Close()
 		_ = pipeWriter.Close()
-		return TranscriptionResult{}, err
+		return err
 	}
 	accept := "application/json"
 	if stream {
 		accept = "text/event-stream"
 	}
-	req, err := selected.post(ctx, contract.Path, pipeReader, contentLength, mw.FormDataContentType(), accept)
+	req, err := selected.post(ctx, form.contract.Path, pipeReader, contentLength, mw.FormDataContentType(), accept)
 	if err != nil {
 		pipeWriter.Close()
-		return TranscriptionResult{}, err
+		return err
 	}
 	stopClose := context.AfterFunc(ctx, func() { _ = pipeReader.CloseWithError(ctx.Err()) })
 	defer stopClose()
@@ -109,7 +175,7 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	if err != nil {
 		_ = pipeReader.Close()
 		<-writeDone
-		return TranscriptionResult{}, requestFailure(err, ctx, "audio file transcription")
+		return requestFailure(err, ctx, "audio file transcription")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -119,32 +185,22 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 		_ = pipeReader.Close()
 		<-writeDone
 		if rejected {
-			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "stream_parameter_rejected"}
+			return &FileStreamUnsupportedError{Reason: "stream_parameter_rejected"}
 		}
 		message := "transcription request failed"
+		if form.standalone {
+			message = "speaker activity request failed"
+		} else if form.diarization && (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity) {
+			message = "the server rejected the speaker request. Check that a speaker model is loaded or turn off speaker labels"
+		}
 		if resp.StatusCode == http.StatusRequestEntityTooLarge {
 			message = "audio file exceeds the server upload limit"
 		}
-		return TranscriptionResult{}, &Error{Kind: "http", Status: resp.StatusCode, Message: message}
+		return &Error{Kind: "http", Status: resp.StatusCode, Message: message}
 	}
 	// Drain early responses while the transport is still uploading. Waiting for
 	// the writer first can deadlock a full-duplex peer with a full send buffer.
-	var result TranscriptionResult
-	if stream && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		result, err = readTranscriptionSSEContract(ctx, resp.Body, key, callbacks.Delta, contract.Capabilities)
-	} else {
-		result, err = readTranscriptionJSON(ctx, resp.Body, maxFileResponse, key)
-		if err == nil && stream {
-			if callbacks.StreamBuffered != nil {
-				callbacks.StreamBuffered()
-			}
-			if looksLikeBufferedTranscriptionSSE(result.Text) {
-				result, err = readTranscriptionSSEContract(ctx, strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
-			} else if callbacks.StreamUnsupported != nil {
-				callbacks.StreamUnsupported("completed_json")
-			}
-		}
-	}
+	err = decode(resp)
 	if err != nil {
 		_ = pipeReader.Close()
 	}
@@ -157,24 +213,8 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 		if ctx.Err() != nil {
 			err = requestFailure(ctx.Err(), ctx, "audio file transcription")
 		} else if writeErr != nil {
-			return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
+			return &Error{Kind: "request", Message: "audio file could not be uploaded"}
 		}
 	}
-	if key != "" && strings.Contains(result.Text, key) {
-		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
-	}
-	if err == nil && input.ModelProfile == modelprofile.Nemotron35 {
-		var detected string
-		result.Text, detected = modelprofile.StripNemotronLanguageTag(result.Text)
-		result.Metadata.DetectedLanguages = mergeLanguages(result.Metadata.DetectedLanguages, []string{detected})
-	}
-	result.Text = strings.TrimSpace(result.Text)
-	if result.Metadata.RequestID == "" {
-		result.Metadata.RequestID = metadataFromHeaders(resp.Header, key).RequestID
-	}
-	result.Metadata.RequestCount = 1
-	result.Metadata = sanitizeResponseMetadata(result.Metadata, key)
-	// A failed stream can carry accepted partial text for manual recovery.
-	// The caller must retain the error and must not process it as a success.
-	return result, err
+	return err
 }

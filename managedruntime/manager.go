@@ -147,7 +147,7 @@ func NewManager(o ManagerOptions) *Manager {
 
 func instanceConfig(i Instance) workerConfig {
 	_, realtimeErr := Qualify(i.Provider, i.Model, compatibility.Realtime)
-	return workerConfig{Model: i.Model, SpeechModel: i.SpeechModel, CleanupModel: i.CleanupModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
+	return workerConfig{Model: i.Model, DiarizationModel: i.DiarizationModel, SpeechModel: i.SpeechModel, CleanupModel: i.CleanupModel, Enabled: true, Realtime: realtimeErr == nil, AutoStart: i.AutoStart}
 }
 
 func (m *Manager) newWorker(i Instance) *worker {
@@ -243,6 +243,9 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		if i != expected {
 			return ResolvedEndpoint{}, ErrNotReady
 		}
+		if role == compatibility.Diarization && i.DiarizationModel == "" {
+			return ResolvedEndpoint{}, ErrNotReady
+		}
 		catalogModel := i.ModelForRole(role)
 		c, err := Qualify(i.Provider, catalogModel, role)
 		if err != nil {
@@ -255,8 +258,17 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		if err != nil {
 			return ResolvedEndpoint{}, err
 		}
+		if role == compatibility.Transcription {
+			c.Behavior.Capabilities.FileDiarization = c.Behavior.Capabilities.FileDiarization && ep.FileDiarization
+		}
 		model := ep.Model
 		switch {
+		case role == compatibility.Diarization:
+			// NeMo advertises the shared ASR companion under this verified ID.
+			if i.Provider != NeMoSpeechCPP || !ep.FileDiarization {
+				return ResolvedEndpoint{}, ErrNotReady
+			}
+			model = nemoDiarizationID
 		case i.Provider == NeMoSpeechCPP && role == compatibility.Speech:
 			model = ep.SpeechModel
 		case i.CleanupModel != "" && role == compatibility.PostProcessing:

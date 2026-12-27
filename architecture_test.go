@@ -41,7 +41,7 @@ func TestIndependentModule(t *testing.T) {
 
 func TestClientsDoNotImportRuntimeManagement(t *testing.T) {
 	dependencies := goList(t, "list", "-mod=readonly", "-deps", "-f", "{{.ImportPath}}",
-		"./inference", "./realtime", "./compatibility", "./modelprofile", "./pcm", "./speechlanguage")
+		"./diarization", "./inference", "./realtime", "./compatibility", "./modelprofile", "./pcm", "./speechlanguage")
 	for dependency := range strings.Lines(dependencies) {
 		if strings.Contains(dependency, "go.tnw.sh/freehand/managedruntime") {
 			t.Errorf("portable clients depend on native runtime management: %s", dependency)
@@ -68,11 +68,12 @@ func TestPackageDirection(t *testing.T) {
 	allowed := map[string][]string{
 		".":                                {},
 		"speechlanguage":                   {},
+		"diarization":                      {},
 		"pcm":                              {},
 		"compatibility":                    {"speechlanguage"},
 		"modelprofile":                     {"compatibility", "speechlanguage"},
 		"internal/httptransport":           {},
-		"inference":                        {"compatibility", "modelprofile", "speechlanguage", "pcm", "internal/httptransport"},
+		"inference":                        {"compatibility", "modelprofile", "speechlanguage", "pcm", "diarization", "internal/httptransport"},
 		"realtime":                         {"compatibility", "modelprofile", "speechlanguage", "pcm", "internal/httptransport"},
 		"managedruntime":                   {"compatibility", "modelprofile", "speechlanguage", "pcm", "managedruntime/internal/artifact", "managedruntime/internal/process"},
 		"managedruntime/internal/artifact": {},

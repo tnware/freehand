@@ -24,7 +24,7 @@ func TestCatalogAndDescriptorExposeQualifiedRoleContracts(t *testing.T) {
 		}
 		for _, model := range wire {
 			var want []Contract
-			for _, role := range []compatibility.Role{compatibility.Transcription, compatibility.Realtime, compatibility.PostProcessing, compatibility.Speech} {
+			for _, role := range []compatibility.Role{compatibility.Transcription, compatibility.Realtime, compatibility.PostProcessing, compatibility.Speech, compatibility.Diarization} {
 				c, err := Qualify(NeMoSpeechCPP, model.ID, role)
 				if err == nil {
 					want = append(want, c)
@@ -55,9 +55,11 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProfiles := map[string]modelprofile.ID{
-		"nemotron-3.5": modelprofile.Nemotron35,
-		"parakeet-tdt": modelprofile.ParakeetTDT,
-		"magpie-tts":   modelprofile.ID("magpie-tts-multilingual-357m"),
+		"nemotron-3-diarization": modelprofile.Nemotron3Diarization,
+		"sortformer":             modelprofile.Sortformer,
+		"nemotron-3.5":           modelprofile.Nemotron35,
+		"parakeet-tdt":           modelprofile.ParakeetTDT,
+		"magpie-tts":             modelprofile.ID("magpie-tts-multilingual-357m"),
 	}
 	if len(rendered) != len(wantProfiles) {
 		t.Fatalf("got %d models, want %d", len(rendered), len(wantProfiles))
@@ -69,6 +71,9 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 				t.Fatalf("unexpected model/profile: %s/%s", model.ID, model.Profile)
 			}
 			role := compatibility.Transcription
+			if model.ID == "sortformer" || model.ID == "nemotron-3-diarization" {
+				role = compatibility.Diarization
+			}
 			if model.ID == "magpie-tts" {
 				role = compatibility.Speech
 			}
@@ -84,6 +89,13 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 			}
 			if model.Realtime != contract.Capabilities.Realtime {
 				t.Fatal("catalog realtime disagrees with production contract")
+			}
+			if role == compatibility.Diarization {
+				capacity := map[modelprofile.ID]int{modelprofile.Nemotron3Diarization: 8, modelprofile.Sortformer: 4}[id]
+				if model.Behavior.MaxSpeakers != capacity || model.Behavior.Capabilities.FileDiarization {
+					t.Fatal("diarizer must advertise its own capacity, never transcription")
+				}
+				return
 			}
 			if len(model.Behavior.Languages) == 0 {
 				t.Fatal("missing authoritative language options")

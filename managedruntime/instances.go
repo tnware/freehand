@@ -33,23 +33,26 @@ const LegacyInstanceID = "nemo-default"
 
 // Instance is the host's saved runtime selection. Keep ID and Provider stable
 // to preserve the installation. Model is the primary catalog ID. NeMo can also
-// load a SpeechModel for synthesis. llama.cpp can load a CleanupModel next to a
+// load a SpeechModel for synthesis and a DiarizationModel for speaker labels. llama.cpp can load a CleanupModel next to a
 // transcription model, or use a cleanup model as its only Model. AutoStart applies when the manager first
 // inspects the instance and requires all selected models to be installed.
 type Instance struct {
-	ID           string     `json:"id"`
-	Name         string     `json:"name"`
-	Provider     ProviderID `json:"provider"`
-	Model        string     `json:"model"`
-	SpeechModel  string     `json:"speechModel,omitempty"`
-	CleanupModel string     `json:"cleanupModel,omitempty"`
-	AutoStart    bool       `json:"autoStart"`
+	ID               string     `json:"id"`
+	Name             string     `json:"name"`
+	Provider         ProviderID `json:"provider"`
+	Model            string     `json:"model"`
+	DiarizationModel string     `json:"diarizationModel,omitempty"`
+	SpeechModel      string     `json:"speechModel,omitempty"`
+	CleanupModel     string     `json:"cleanupModel,omitempty"`
+	AutoStart        bool       `json:"autoStart"`
 }
 
 // ModelForRole returns the selected model for one role. It is empty when NeMo
 // has no speech model.
 func (i Instance) ModelForRole(role compatibility.Role) string {
 	switch {
+	case role == compatibility.Diarization:
+		return i.DiarizationModel
 	case i.Provider == NeMoSpeechCPP && role == compatibility.Speech:
 		return i.SpeechModel
 	case i.CleanupModel != "" && role == compatibility.PostProcessing:
@@ -118,6 +121,15 @@ func ValidateInstance(i Instance) error {
 	p, ok := providers[i.Provider]
 	if !ok {
 		return errors.New("Choose a supported managed runtime provider.")
+	}
+	if i.DiarizationModel != "" {
+		if _, err := p.qualify(i.DiarizationModel, compatibility.Diarization); err != nil {
+			return err
+		}
+		c, err := p.qualify(i.Model, compatibility.Transcription)
+		if err != nil || !c.Behavior.Capabilities.FileDiarization {
+			return errors.New("Choose a transcription model that supports speaker labels.")
+		}
 	}
 	if i.SpeechModel != "" {
 		if i.Provider != NeMoSpeechCPP {

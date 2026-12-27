@@ -11,6 +11,7 @@ import (
 func constrain(backend, model compatibility.Capabilities) compatibility.Capabilities {
 	backend.Realtime = backend.Realtime && model.Realtime
 	backend.LanguageHint = backend.LanguageHint && model.LanguageHint
+	backend.FileDiarization = backend.FileDiarization && model.FileDiarization
 	backend.FileStreaming = backend.FileStreaming && model.FileStreaming
 	backend.TranscriptionPrompt = backend.TranscriptionPrompt && model.TranscriptionPrompt
 	backend.TranscriptionHotwords = backend.TranscriptionHotwords && model.TranscriptionHotwords

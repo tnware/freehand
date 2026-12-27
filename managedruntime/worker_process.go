@@ -48,7 +48,7 @@ func (s *worker) startProcess(ctx context.Context) error {
 		return err
 	}
 	ctx = s.observeStartup(ctx)
-	proc, endpoint, err := s.providerProcess.start(ctx, s.adapter, p.selected()...)
+	proc, endpoint, err := s.providerProcess.start(ctx, s.adapter, p)
 	if err != nil {
 		if proc != nil {
 			s.discardProcess(proc)
