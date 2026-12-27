@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -137,6 +138,44 @@ func TestWorkerExplicitSetupAndLifecycle(t *testing.T) {
 	}
 	waitWorker(t, s, "not_installed")
 }
+
+// chattyAdapter reports once per write, as a real archive download does.
+type chattyAdapter struct{ workerAdapter }
+
+func (a *chattyAdapter) Install(ctx context.Context, progress func(float64)) (string, error) {
+	for n := range 20_001 {
+		progress(float64(n) / 20_000)
+	}
+	return a.workerAdapter.Install(ctx, func(float64) {})
+}
+
+func TestEngineInstallPublishesSteadyProgress(t *testing.T) {
+	s := newTestWorker(t, false)
+	s.status.Supported = true
+	s.adapter = &chattyAdapter{}
+	var updates, finished atomic.Int32
+	s.changed = func(status workerSnapshot) {
+		if status.Progress > 0 {
+			updates.Add(1)
+		}
+		if status.Progress == 1 {
+			finished.Store(1)
+		}
+	}
+	if err := s.startup(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	waitWorker(t, s, "not_installed")
+	if err := s.Install(); err != nil {
+		t.Fatal(err)
+	}
+	waitWorker(t, s, "installed")
+	if n := updates.Load(); n > 50 || finished.Load() == 0 {
+		t.Fatalf("published %d updates, finished=%d", n, finished.Load())
+	}
+}
+
 func TestWorkerCancellationAndBusy(t *testing.T) {
 	a := &workerAdapter{installed: true, pullEntered: make(chan struct{})}
 	s := testWorker(t, a)
