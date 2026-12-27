@@ -33,15 +33,17 @@ Changes to credentials, streaming boundaries, process ownership, installation ro
 
 Keep deterministic tests, builds, native process execution, and live model acceptance separate in review notes. Windows process tests cannot establish macOS behavior; cross-compilation cannot establish native acceptance. Tests involving an official binary archive are opt-in and metadata-only. Interactive/model acceptance must name one explicitly selected model and its resource limits, and must not become an automatic CI test.
 
-The read-only Library checks workflow runs deterministic tests on Windows, macOS, and Linux and race tests on macOS and Linux. Keep local absolute paths and workspace replacements out of the module.
+Use a pull request for code changes. **Library checks** looks for whitespace errors in the PR diff, validates the release JSON, and runs actionlint when workflows change. A new push cancels the previous run on that PR.
+
+Changes confined to documentation, workflows, and release metadata skip the Go matrix. Other changes, including test fixtures, run tests and vet on Linux, Windows, and macOS. Linux checks formatting and module hygiene. Linux and macOS also run the race detector. Run **Library checks** manually for the full matrix on any revision. Keep local absolute paths and workspace replacements out of the module.
 
 ### Releasing the Go module
 
 The library and the desktop app have independent versions. Use a Conventional Commit title for squash merges. A `fix:` requests a patch and a `feat:` requests a minor release. Mark breaking changes with `!` and explain the migration. During v0, breaking changes also bump the minor version. A routine `refactor:` or `chore:` alone does not open a release PR.
 
-1. On pushes to `main`, the Release workflow runs Library checks first. Once they pass, Release Please opens or updates a PR with `CHANGELOG.md` and `.release-please-manifest.json`. The first proposed version is `v0.1.0`.
+1. On pushes to `main`, **Release** runs Release Please directly. It opens or updates a PR with `CHANGELOG.md` and `.release-please-manifest.json` when there are releasable changes. The first proposed version is `v0.1.0`.
 2. Leave the PR open to collect more changes. Before merging, review the version and release notes. Fold any handwritten `Unreleased` notes into the proposed version in `CHANGELOG.md`, keeping the upgrade instructions and removing duplicate headings. If GitHub asks for approval to run checks on the bot's PR, approve the checks.
-3. Merge the release PR when ready to publish. After the checks pass on `main`, Release Please creates the Go module tag and GitHub release. No desktop binaries are built. Verify the tag from a clean consumer module, for example with `GOWORK=off go list -m go.tnw.sh/freehand@v0.1.0`.
+3. Merge the release PR when ready to publish. Release Please creates the Go module tag and GitHub release without rerunning the test matrix. If code reached `main` without PR checks, run **Library checks** on `main` before publishing. No desktop binaries are built. Verify the tag from a clean consumer module, for example with `GOWORK=off go list -m go.tnw.sh/freehand@v0.1.0`.
 
 To retry, run **Release** on `main` from GitHub Actions. Running **Library checks** by itself never publishes. Only the Release Please job requests write access. It uses the built-in token and requires GitHub Actions to be allowed to create pull requests.
 
