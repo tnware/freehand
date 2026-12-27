@@ -61,7 +61,9 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 		clear(body)
 		return ChatCompletionResult{}, &Error{Kind: "request_too_large", Message: "post-processing request exceeds 2 MiB"}
 	}
-	req, err := selected.postBytes(ctx, contract.Path, body, "application/json", "application/json")
+	payload := newRequestPayload(body)
+	defer payload.release()
+	req, err := selected.postPayload(ctx, contract.Path, payload, "application/json", "application/json")
 	if err != nil {
 		return ChatCompletionResult{}, err
 	}

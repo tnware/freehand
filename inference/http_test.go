@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,5 +74,54 @@ func TestRequestCancellationClassification(t *testing.T) {
 		if _, err := securityCall(t.Context(), c, "stt", "", nil); !errors.Is(err, cause) {
 			t.Fatalf("got %v, want %v", err, cause)
 		}
+	}
+}
+
+// staleConn fails before writing any bytes, like a pooled connection that the
+// network dropped while it was idle.
+type staleConn struct {
+	net.Conn
+	stale atomic.Bool
+}
+
+func (c *staleConn) Write(p []byte) (int, error) {
+	if c.stale.Load() {
+		return 0, errors.New("connection dropped while idle")
+	}
+	return c.Conn.Write(p)
+}
+
+func TestBufferedRequestSurvivesStaleConnection(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if body, err := io.ReadAll(r.Body); err != nil || !strings.Contains(string(body), "private-audio") {
+			t.Errorf("incomplete request: %q, %v", body, err)
+		}
+		requests.Add(1)
+		io.WriteString(w, `{"text":"Hello."}`)
+	}))
+	defer server.Close()
+	var conns []*staleConn
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		tracked := &staleConn{Conn: conn}
+		conns = append(conns, tracked)
+		return tracked, nil
+	}}
+	client := inference.NewWithHTTPClient(&http.Client{Transport: transport})
+	defer client.CloseIdleConnections()
+	endpoint := inference.Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true}
+	for range 2 {
+		result, err := client.TranscribeWAV(t.Context(), endpoint, "model", []byte("private-audio"))
+		if err != nil || result.Text != "Hello." {
+			t.Fatalf("result=%+v: %v", result, err)
+		}
+		conns[0].stale.Store(true)
+	}
+	if requests.Load() != 2 || len(conns) != 2 {
+		t.Fatalf("requests=%d connections=%d", requests.Load(), len(conns))
 	}
 }

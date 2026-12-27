@@ -42,7 +42,9 @@ func (c *Client) Transcribe(ctx context.Context, input TranscriptionRequest) (Tr
 	if err := mw.Close(); err != nil {
 		return TranscriptionResult{}, err
 	}
-	req, err := selected.postBytes(ctx, contract.Path, body.Bytes(), mw.FormDataContentType(), "application/json")
+	payload := newRequestPayload(body.Bytes())
+	defer payload.release()
+	req, err := selected.postPayload(ctx, contract.Path, payload, mw.FormDataContentType(), "application/json")
 	if err != nil {
 		return TranscriptionResult{}, err
 	}

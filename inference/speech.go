@@ -66,7 +66,9 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	if err != nil {
 		return nil, err
 	}
-	req, err := selected.postBytes(ctx, contract.Path, body, "application/json", "audio/wav")
+	payload := newRequestPayload(body)
+	defer payload.release()
+	req, err := selected.postPayload(ctx, contract.Path, payload, "application/json", "audio/wav")
 	if err != nil {
 		return nil, err
 	}
