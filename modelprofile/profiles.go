@@ -9,8 +9,11 @@ import (
 type ID string
 
 const (
+	// Generic assumes no model-specific behavior.
 	Generic ID = "generic"
-	S1Mini  ID = "s1-mini"
+	// S1Mini is an English text cleanup model with a fixed prompt. See
+	// [BuildS1MiniPrompts].
+	S1Mini ID = "s1-mini"
 )
 
 // Profile describes a model/backend combination without request contents. Its

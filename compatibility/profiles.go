@@ -5,16 +5,28 @@ import "errors"
 // ID selects the server protocol independently of its URL and model name.
 type ID string
 
+// Server protocols. [Resolve] reports which operations each one supports.
 const (
-	Generic        ID = "generic"
-	Speaches       ID = "speaches"
-	LlamaCPP       ID = "llama-cpp"
-	OpenAI         ID = "openai"
-	LocalAI        ID = "localai"
-	WhisperCPP     ID = "whisper-cpp"
-	VLLM           ID = "vllm"
-	VLLMOmni       ID = "vllm-omni"
-	KokoroFastAPI  ID = "kokoro-fastapi"
+	// Generic is the common OpenAI-compatible API for files, chat, and speech.
+	Generic ID = "generic"
+	// Speaches is the Speaches transcription and speech server.
+	Speaches ID = "speaches"
+	// LlamaCPP is the llama.cpp server for chat, files, and live audio.
+	LlamaCPP ID = "llama-cpp"
+	// OpenAI is reserved for the hosted service and is not implemented yet.
+	// Use Generic for its common fields.
+	OpenAI ID = "openai"
+	// LocalAI is reserved and not implemented yet.
+	LocalAI ID = "localai"
+	// WhisperCPP is the native whisper.cpp server route for files.
+	WhisperCPP ID = "whisper-cpp"
+	// VLLM is the vLLM server for chat, files, and live audio.
+	VLLM ID = "vllm"
+	// VLLMOmni is the vLLM-Omni speech server.
+	VLLMOmni ID = "vllm-omni"
+	// KokoroFastAPI is the Kokoro-FastAPI speech server.
+	KokoroFastAPI ID = "kokoro-fastapi"
+	// OpenedAISpeech is reserved for openedai-speech and not implemented yet.
 	OpenedAISpeech ID = "openedai-speech"
 )
 
@@ -22,33 +34,57 @@ const (
 type Role string
 
 const (
-	Diarization    Role = "diarization"
-	Transcription  Role = "transcription"
+	// Diarization measures speaker activity without a transcript.
+	Diarization Role = "diarization"
+	// Transcription turns a complete recording or file into text.
+	Transcription Role = "transcription"
+	// PostProcessing sends text to a chat model, for example for cleanup.
 	PostProcessing Role = "post-processing"
-	Speech         Role = "speech"
+	// Speech synthesizes audio from text.
+	Speech Role = "speech"
 )
 
 // Capabilities are the implemented wire contract. Model-specific advanced
 // parameters must acquire their own qualified rules before being exposed.
 type Capabilities struct {
-	FileDiarization             bool `json:"fileDiarization"`
-	NeMoTranscriptionControls   bool `json:"nemoTranscriptionControls"`
-	Realtime                    bool `json:"realtime"`
-	ServerLoadedModel           bool `json:"serverLoadedModel"`
-	VLLMTranscriptionEvents     bool `json:"vllmTranscriptionEvents"`
-	CleanupOutputLimit          bool `json:"cleanupOutputLimit"`
-	CleanupDisableReasoning     bool `json:"cleanupDisableReasoning"`
-	FileStreaming               bool `json:"fileStreaming"`
-	TypedTranscriptionEvents    bool `json:"typedTranscriptionEvents"`
+	// FileDiarization allows speaker labels in a completed file transcript.
+	FileDiarization bool `json:"fileDiarization"`
+	// NeMoTranscriptionControls allows the settings in [NeMoOptions]. Only a
+	// model contract from the modelprofile package sets it.
+	NeMoTranscriptionControls bool `json:"nemoTranscriptionControls"`
+	// Realtime allows live audio sessions.
+	Realtime bool `json:"realtime"`
+	// ServerLoadedModel means the server has already chosen the model.
+	ServerLoadedModel bool `json:"serverLoadedModel"`
+	// VLLMTranscriptionEvents selects vLLM's format for file streams.
+	VLLMTranscriptionEvents bool `json:"vllmTranscriptionEvents"`
+	// CleanupOutputLimit allows [CleanupOptions.MaxOutputTokens].
+	CleanupOutputLimit bool `json:"cleanupOutputLimit"`
+	// CleanupDisableReasoning allows [CleanupOptions.DisableReasoning].
+	CleanupDisableReasoning bool `json:"cleanupDisableReasoning"`
+	// FileStreaming allows partial text while a file is transcribed.
+	FileStreaming bool `json:"fileStreaming"`
+	// TypedTranscriptionEvents selects OpenAI's format for file streams.
+	TypedTranscriptionEvents bool `json:"typedTranscriptionEvents"`
+	// LegacyTranscriptionSegments also accepts untyped segments from older
+	// Speaches servers in a file stream.
 	LegacyTranscriptionSegments bool `json:"legacyTranscriptionSegments"`
-	LanguageHint                bool `json:"languageHint"`
-	VoiceDiscovery              bool `json:"voiceDiscovery"`
-	SpeechInstructions          bool `json:"speechInstructions"`
-	SpeechLanguage              bool `json:"speechLanguage"`
-	SpeechSpeed                 bool `json:"speechSpeed"`
-	TranscriptionPrompt         bool `json:"transcriptionPrompt"`
-	TranscriptionHotwords       bool `json:"transcriptionHotwords"`
-	TranscriptionTemperature    bool `json:"transcriptionTemperature"`
+	// LanguageHint allows the caller to name the spoken language.
+	LanguageHint bool `json:"languageHint"`
+	// VoiceDiscovery means the server can list its voices.
+	VoiceDiscovery bool `json:"voiceDiscovery"`
+	// SpeechInstructions allows a written description of the speaking style.
+	SpeechInstructions bool `json:"speechInstructions"`
+	// SpeechLanguage allows a language selection for synthesis.
+	SpeechLanguage bool `json:"speechLanguage"`
+	// SpeechSpeed allows a playback speed other than 1.
+	SpeechSpeed bool `json:"speechSpeed"`
+	// TranscriptionPrompt allows [TranscriptionOptions.Prompt].
+	TranscriptionPrompt bool `json:"transcriptionPrompt"`
+	// TranscriptionHotwords allows [TranscriptionOptions.Hotwords].
+	TranscriptionHotwords bool `json:"transcriptionHotwords"`
+	// TranscriptionTemperature allows [TranscriptionOptions.TemperatureOverride].
+	TranscriptionTemperature bool `json:"transcriptionTemperature"`
 }
 
 // Profile describes one server adapter for a particular role.

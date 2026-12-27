@@ -16,31 +16,6 @@ func timed(text string, start, end float64) d.Unit {
 	return d.Unit{Text: text, Timing: &d.Span{Start: start, End: end}}
 }
 
-func ExampleAlign() {
-	t := d.Transcript{RecordingID: "one", Text: "Hey, Jo! Yes?", Words: []d.Unit{
-		timed("Hey", 0, 0.5), timed("Jo", 0.6, 1), timed("Yes", 2, 2.5),
-	}}
-	a := d.Activity{RecordingID: "one", Intervals: []d.Interval{
-		{SpeakerID: "a", Span: d.Span{Start: 0, End: 1}},
-		{SpeakerID: "b", Span: d.Span{Start: 2, End: 3}},
-	}}
-	r, err := d.Align(t, a)
-	if err != nil {
-		panic(err)
-	}
-	if err = r.Rename("b", "Jo"); err != nil {
-		panic(err)
-	}
-	labelled, err := r.Format(d.FormatOptions{View: d.Combined, Timestamps: true})
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(labelled)
-	// Output:
-	// [00:00] Speaker 1: Hey, Jo!
-	// [00:02] Jo: Yes?
-}
-
 func TestGroupUntimedWordsKeepKnownSpeakerAndMeasuredRange(t *testing.T) {
 	words := []d.Unit{{Text: "I"}, timed("paid", .2, .6), {Text: "$20"}, timed("for", .7, 1), {Text: "it"}, timed("Later", 3, 4)}
 	for i := range words {

@@ -27,10 +27,15 @@ const (
 // a streaming request. If the JSON contains a completed transcript instead of
 // buffered events, StreamUnsupported receives "completed_json".
 type FileTranscriptionCallbacks struct {
-	UploadProgress    func(sent, total int64)
-	UploadComplete    func()
-	Delta             func(string)
-	StreamBuffered    func()
+	// UploadProgress reports the file bytes read so far and in total.
+	UploadProgress func(sent, total int64)
+	// UploadComplete runs after the entire file was written.
+	UploadComplete func()
+	// Delta receives new text to append to the preview.
+	Delta func(string)
+	// StreamBuffered runs if the server sent one JSON response, not a stream.
+	StreamBuffered func()
+	// StreamUnsupported runs if that JSON held only the completed transcript.
 	StreamUnsupported func(reason string)
 }
 

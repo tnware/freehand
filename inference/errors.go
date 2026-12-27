@@ -19,8 +19,11 @@ import (
 //     "malformed_response", "unexpected_response", "empty_response",
 //     "incomplete_response", "credential_reflection", "timeout", "cancelled"
 type Error struct {
-	Kind    string
-	Status  int
+	// Kind classifies the failure using one of the values above.
+	Kind string
+	// Status is the HTTP status code, or zero.
+	Status int
+	// Message describes the failure in the client's own words.
 	Message string
 }
 
@@ -65,9 +68,16 @@ func responseFailure(err error, ctx context.Context, operation, message string) 
 }
 
 // FileStreamUnsupportedError indicates that a profile, server, or response
-// format did not support the requested file stream. Reason identifies the
-// cause. PartialText may contain private text accepted before an incompatible
-// event. Treat it as provisional and keep it out of logs.
+// format did not support the requested file stream. PartialText may contain
+// private text accepted before an incompatible event. Treat it as provisional
+// and keep it out of logs.
+//
+// Reason is one of these values:
+//   - "profile_streaming_unavailable": the profiles rule out streaming, so
+//     nothing was sent
+//   - "stream_parameter_rejected": the server refused the stream parameter
+//   - "invalid_sse_event": the stream contained an event that is not valid
+//   - "incompatible_sse_contract": no event matched the selected profile
 type FileStreamUnsupportedError struct {
 	Reason      string
 	PartialText string

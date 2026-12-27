@@ -14,7 +14,7 @@ The desktop app is one consumer. A capability can belong here even if that app n
 | `compatibility` | Explicit server wire contracts and request option bounds | `speechlanguage` |
 | `modelprofile` | Model behavior, qualified controls, and capability intersection | `compatibility`, `speechlanguage` |
 | `inference` | Completed requests, file upload/response streaming, chat, speech, metadata | Contracts, language, PCM, diarization, private HTTP admission |
-| `realtime` | NeMo and vLLM session protocols and authoritative finalization | Contracts, language, PCM, private HTTP admission |
+| `realtime` | NeMo, vLLM, and llama.cpp session protocols and authoritative finalization | Contracts, language, PCM, private HTTP admission |
 | `managedruntime` | Inventory, asynchronous operations, runtime state, endpoint generations, publication | Contracts, language, PCM, private artifact/process mechanics |
 | `internal/httptransport` | Endpoint/header admission and redirect-denying HTTP client snapshots | None |
 | `internal/testwait` | The time limit tests wait with; used by tests only | None |
@@ -30,7 +30,7 @@ Keep related methods in the same package when they share one mutable owner. Spli
 
 - Runtime manager files separate inventory transactions, operation admission, and lifecycle. Worker files separate snapshots/state, asynchronous operation execution, artifacts, process lifetime, and shutdown. The manager and each worker remain their respective synchronization owners.
 - The private model definition table pairs each role with its backend restriction and a fresh profile builder. Catalog enumeration and request validation share these rows. Model-specific behavior stays in named model files. Server contracts and model restrictions remain distinct.
-- Inference files separate operation orchestration from multipart upload and response decoding. Realtime files separate session ownership and handshake from the distinct NeMo/vLLM wire implementations.
+- Inference files separate operation orchestration from multipart upload and response decoding. Realtime files separate session ownership and handshake from the distinct NeMo, vLLM, and llama.cpp wire implementations.
 - Keep platform variants beside the capability they implement. Keep tests beside their owner; use the root suite only for module-wide boundaries.
 
 Do not add a public/plugin provider registry, universal execution interface, per-provider module, or exported internal state merely to accommodate a hypothetical backend. A new public package should own a cohesive capability that can be demonstrated in a working Go example or application. Private packages should have a clear owner and dependency direction.
