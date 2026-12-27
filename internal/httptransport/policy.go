@@ -91,6 +91,13 @@ func SnapshotClient(source *http.Client) *http.Client {
 	} else {
 		client.Transport = &http.Transport{Proxy: http.ProxyFromEnvironment, MaxIdleConns: 4, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error {
+		// For 307 and 308, net/http may have called GetBody before consulting
+		// this policy. No transport will receive the denied request to close it.
+		if next.Body != nil {
+			next.Body.Close()
+		}
+		return http.ErrUseLastResponse
+	}
 	return &client
 }

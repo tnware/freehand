@@ -36,6 +36,23 @@ func TestBufferedRequestOwnedUntilTransportClose(t *testing.T) {
 	}
 }
 
+func TestDeniedRedirectReleasesReplayBody(t *testing.T) {
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		var reopen func() (io.ReadCloser, error)
+		client := securityClient(t, status, http.Header{"Location": {"/other"}}, "", func(req *http.Request) {
+			reopen = req.GetBody
+		})
+		_, err := securityCall(t.Context(), client, "stt", "", nil)
+		if failure, ok := errors.AsType[*inference.Error](err); !ok || failure.Status != status || reopen == nil {
+			t.Fatalf("expected %d for a replayable request, got %v", status, err)
+		}
+		if body, err := reopen(); err == nil {
+			body.Close()
+			t.Errorf("redirect %d left the request payload open", status)
+		}
+	}
+}
+
 func TestFileReadsEarlyResponseDuringUpload(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
