@@ -25,32 +25,29 @@ type ggmlAdapter struct {
 }
 
 func (a *ggmlAdapter) recheck() error { return artifact.Forget(a.root) }
-func (a *ggmlAdapter) executable() string {
-	return filepath.Join(a.root, "runtime", filepath.FromSlash(a.recipe.Executable))
-}
-func (a *ggmlAdapter) installedBackend(ctx context.Context) (string, error) {
+
+// installation verifies the runtime on disk against the release it came from.
+func (a *ggmlAdapter) installation(ctx context.Context) (ggmlInstallation, error) {
 	if err := artifact.Recover(a.root); err != nil {
-		return "", err
+		return ggmlInstallation{}, err
 	}
-	marker, err := os.ReadFile(filepath.Join(a.root, "runtime", ".backend"))
+	base := filepath.Join(a.root, "runtime")
+	marker, err := os.ReadFile(filepath.Join(base, ".backend"))
 	if err != nil {
-		return "", err
+		return ggmlInstallation{}, err
 	}
-	b, err := a.recipe.bundle(string(marker))
+	version, bundle, err := a.installedRelease(string(marker))
 	if err != nil {
-		return "", artifact.ErrIntegrity
+		return ggmlInstallation{}, artifact.ErrIntegrity
 	}
-	if err := artifact.Verify(ctx, filepath.Join(a.root, "runtime"), b); err != nil {
-		return "", err
+	if err := artifact.Verify(ctx, base, bundle); err != nil {
+		return ggmlInstallation{}, err
 	}
-	return string(marker), nil
+	return ggmlInstallation{backend: string(marker), version: version, executable: filepath.Join(base, filepath.FromSlash(bundle.Executable))}, nil
 }
-func (a *ggmlAdapter) installed(ctx context.Context) error {
-	_, err := a.installedBackend(ctx)
-	return err
-}
+func (a *ggmlAdapter) outdated(i ggmlInstallation) bool { return i.version != a.recipe.version }
 func (a *ggmlAdapter) Inspect(ctx context.Context) (string, []Model, error) {
-	backend, err := a.installedBackend(ctx)
+	installed, err := a.installation(ctx)
 	if err != nil {
 		return "", nil, err
 	}
@@ -62,18 +59,30 @@ func (a *ggmlAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 			return "", nil, ctx.Err()
 		}
 	}
-	return backend, models, nil
+	return installed.backend, models, nil
 }
+
+// Install adds the pinned runtime, or replaces an older or damaged one. The old
+// files stay in place until the new ones verify. Models are kept.
 func (a *ggmlAdapter) Install(ctx context.Context, progress func(float64)) (string, error) {
 	if !a.recipe.descriptor().Supported {
 		return "", ErrUnsupported
 	}
-	if backend, err := a.installedBackend(ctx); err == nil {
-		return backend, nil
-	} else if !os.IsNotExist(err) {
+	installed, err := a.installation(ctx)
+	if err == nil && !a.outdated(installed) {
+		return installed.backend, nil
+	}
+	if err != nil && !os.IsNotExist(err) && !errors.Is(err, artifact.ErrIntegrity) {
 		return "", err
 	}
-	return a.InstallBackend(ctx, "cpu", progress)
+	// An update or a repair keeps the backend that was chosen before.
+	backend := "cpu"
+	if marker, err := os.ReadFile(filepath.Join(a.root, "runtime", ".backend")); err == nil {
+		if _, err := a.recipe.bundle(string(marker)); err == nil {
+			backend = string(marker)
+		}
+	}
+	return a.InstallBackend(ctx, backend, progress)
 }
 func (a *ggmlAdapter) InstallBackend(ctx context.Context, backend string, progress func(float64)) (string, error) {
 	if !a.recipe.descriptor().Supported {
@@ -86,7 +95,7 @@ func (a *ggmlAdapter) InstallBackend(ctx context.Context, backend string, progre
 	if err := artifact.Recover(a.root); err != nil {
 		return "", err
 	}
-	if selected, err := a.installedBackend(ctx); err == nil && selected == backend {
+	if installed, err := a.installation(ctx); err == nil && installed.backend == backend && !a.outdated(installed) {
 		return backend, nil
 	}
 	if backend == "cuda" {
@@ -121,7 +130,7 @@ func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	if !ok {
 		return errors.New("Choose a qualified runtime model.")
 	}
-	if err := a.installed(ctx); err != nil {
+	if _, err := a.installation(ctx); err != nil {
 		return err
 	}
 	open := a.source
@@ -178,7 +187,7 @@ func ggmlEnvironment(inherited []string) []string {
 func (g ggmlProvider) arguments(model string, s modelSpec, root string, port int) []string {
 	args := []string{"-m", s.path(root), "--host", "127.0.0.1", "--port", strconv.Itoa(port)}
 	if g.id == LlamaCPP {
-		// b10809 normal (non-trace/debug) logs go only to the existing private
+		// Normal (non-trace/debug) logs go only to the existing private
 		// bounded stdout/stderr capture. No --log-file/--log-prompts-dir: the
 		// upstream file sink defaults to null, and ggmlEnvironment excludes
 		// logging/config overrides. See testdata/ggml-startup-source.md.
@@ -254,10 +263,11 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 		return nil, runtimeEndpoint{}, ErrUnsupported
 	}
 	reportStartupProgress(ctx, "verifying_runtime")
-	backend, err := a.installedBackend(ctx)
+	installed, err := a.installation(ctx)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}
+	backend := installed.backend
 	reportStartupProgress(ctx, "verifying_model")
 	if err := s.check(ctx, a.root); err != nil {
 		return nil, runtimeEndpoint{}, err
@@ -282,7 +292,7 @@ func (a *ggmlAdapter) Start(ctx context.Context, id string) (processHandle, runt
 		env = append(env, "CUDA_VISIBLE_DEVICES=0")
 	}
 	reportStartupProgress(ctx, "launching")
-	p, err := a.launch(runtimeProcessContext(ctx), a.executable(), args, filepath.Dir(a.executable()), env)
+	p, err := a.launch(runtimeProcessContext(ctx), installed.executable, args, filepath.Dir(installed.executable), env)
 	if err != nil {
 		return nil, runtimeEndpoint{}, err
 	}

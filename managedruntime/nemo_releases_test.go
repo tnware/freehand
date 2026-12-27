@@ -23,11 +23,11 @@ func previousInstallationFixture(t *testing.T) (*nemoAdapter, *[]string, string)
 	root := t.TempDir()
 	a, calls := managedAdapterFixture(t, root)
 	key := platformRecipeKey{NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, "cpu"}
-	originalRecipe, existed := previousNeMoRecipes[key]
+	originalRecipe, existed := previousRecipes[key]
 	recipe := previousNeMoRecipe("cpu", "windows-x86_64-cpu", "", 0)
 	data := zipFixture(t, map[string]string{recipe.Executable: "previous fixture, never executed"})
 	recipe.Archives[0].SHA256, recipe.Archives[0].Size = fmt.Sprintf("%x", sha256.Sum256(data)), int64(len(data))
-	previousNeMoRecipes[key] = recipe
+	previousRecipes[key] = recipe
 	originalModel := previousNeMoModels["nemotron-3.5"]
 	model := originalModel
 	model.size, model.sha256 = 8, fmt.Sprintf("%x", sha256.Sum256([]byte("previous")))
@@ -35,9 +35,9 @@ func previousInstallationFixture(t *testing.T) (*nemoAdapter, *[]string, string)
 	t.Cleanup(func() {
 		previousNeMoModels["nemotron-3.5"] = originalModel
 		if existed {
-			previousNeMoRecipes[key] = originalRecipe
+			previousRecipes[key] = originalRecipe
 		} else {
-			delete(previousNeMoRecipes, key)
+			delete(previousRecipes, key)
 		}
 	})
 	client := &http.Client{Transport: provenanceTransport(func(*http.Request) (*http.Response, error) {
@@ -185,14 +185,23 @@ func TestInstallReplacesPreviousOrDamagedNeMoAndKeepsModels(t *testing.T) {
 
 // Every pinned archive must have a distinct size, or an installation could be
 // checked against the wrong release.
-func TestNeMoReleasesAreDistinguishable(t *testing.T) {
-	for key, previous := range previousNeMoRecipes {
+func TestReleasesAreDistinguishable(t *testing.T) {
+	for key, previous := range previousRecipes {
 		current, ok := platformRecipes[key]
 		if !ok || current.Archives[0].Size == previous.Archives[0].Size || current.version == previous.version {
 			t.Fatalf("%+v cannot be told apart from its replacement", key)
 		}
-		if strings.Contains(current.Archives[0].URL, previousNeMoVersion) || !strings.Contains(previous.Archives[0].URL, "v"+previousNeMoVersion+"/") {
-			t.Fatalf("wrong release URL: %s %s", current.Archives[0].URL, previous.Archives[0].URL)
+		for _, recipe := range []platformRecipe{current, previous} {
+			for _, archive := range recipe.Archives {
+				if tag := strings.TrimPrefix(recipe.version, "v"); !strings.Contains(archive.URL, "/"+tag+"/") && !strings.Contains(archive.URL, "/v"+tag+"/") {
+					t.Fatalf("wrong release URL for %s: %s", recipe.version, archive.URL)
+				}
+			}
+		}
+	}
+	for key := range platformRecipes {
+		if _, ok := previousRecipes[key]; !ok {
+			t.Fatalf("%+v installations from v0.1.0 are not recognized", key)
 		}
 	}
 	if len(currentNeMoModel("magpie-tts").members) != len(previousNeMoModels["magpie-tts"].members) || slices.Equal(currentNeMoModel("magpie-tts").members, previousNeMoModels["magpie-tts"].members) {

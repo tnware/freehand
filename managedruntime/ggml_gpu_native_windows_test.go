@@ -58,6 +58,10 @@ func TestGGMLPinnedCUDABundles(t *testing.T) {
 					t.Fatal("binary setup unexpectedly installed a model")
 				}
 			}
+			installed, err := a.installation(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			id := g.models[0].ID
@@ -67,7 +71,7 @@ func TestGGMLPinnedCUDABundles(t *testing.T) {
 			}
 			args = append(args, "--help")
 			env := append(ggmlEnvironment(os.Environ()), "CUDA_VISIBLE_DEVICES=0")
-			p, err := a.launch(ctx, a.executable(), args, filepath.Dir(a.executable()), env)
+			p, err := a.launch(ctx, installed.executable, args, filepath.Dir(installed.executable), env)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,7 +82,7 @@ func TestGGMLPinnedCUDABundles(t *testing.T) {
 				t.Fatal("no metadata output from CUDA distribution")
 			}
 			if g.id == LlamaCPP {
-				p, err = a.launch(ctx, a.executable(), []string{"--list-devices"}, filepath.Dir(a.executable()), env)
+				p, err = a.launch(ctx, installed.executable, []string{"--list-devices"}, filepath.Dir(installed.executable), env)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -16,10 +16,14 @@ type Model struct {
 	Installed   bool         `json:"installed"`
 	// UpdateAvailable means an older pinned release is installed. It keeps
 	// working. DownloadModel replaces it.
-	UpdateAvailable bool   `json:"updateAvailable"`
-	Recommended     bool   `json:"recommended"`
-	Realtime        bool   `json:"realtime"`
-	Profile         string `json:"profile"`
+	UpdateAvailable bool `json:"updateAvailable"`
+	// RequiresUpdate means the installed runtime is too old for this model's
+	// pinned release. Until it is updated, DownloadModel returns
+	// [ErrUpdateRequired].
+	RequiresUpdate bool   `json:"requiresUpdate"`
+	Recommended    bool   `json:"recommended"`
+	Realtime       bool   `json:"realtime"`
+	Profile        string `json:"profile"`
 	// Contracts is the authoritative per-role capability catalog for this model.
 	Contracts []Contract `json:"contracts"`
 	// Behavior is the resolved model/backend contract, independent of manual settings.

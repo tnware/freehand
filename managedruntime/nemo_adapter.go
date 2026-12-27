@@ -97,7 +97,7 @@ func (a *nemoAdapter) installation(ctx context.Context) (nemoInstallation, error
 	if err != nil {
 		return nemoInstallation{}, err
 	}
-	recipe, ok := installedNeMoRecipe(a.root, string(marker), runtime.GOOS, runtime.GOARCH)
+	recipe, ok := installedNeMoRecipe(a.root, string(marker))
 	if !ok {
 		return nemoInstallation{}, artifact.ErrIntegrity
 	}
@@ -109,7 +109,7 @@ func (a *nemoAdapter) installation(ctx context.Context) (nemoInstallation, error
 
 // installedVersion names the release on disk for status, without verifying it.
 func (a *nemoAdapter) installedVersion(backend string) string {
-	recipe, ok := installedNeMoRecipe(a.root, backend, runtime.GOOS, runtime.GOARCH)
+	recipe, ok := installedNeMoRecipe(a.root, backend)
 	if !ok {
 		return ""
 	}
@@ -128,6 +128,7 @@ func (a *nemoAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 		release, err := installed.installedModel(ctx, a.root, models[i].ID)
 		models[i].Installed = err == nil
 		models[i].UpdateAvailable = err == nil && release.revision != modelSpecs[models[i].ID].revision
+		models[i].RequiresUpdate = installed.outdated()
 		if ctx.Err() != nil {
 			return installed.backend, nil, ctx.Err()
 		}

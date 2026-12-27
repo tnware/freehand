@@ -16,7 +16,7 @@ func TestLlamaLoggingArguments(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// b10809: level 3 is normal info/warnings/errors, not trace/debug.
+			// Level 3 is normal info/warnings/errors, not trace/debug.
 			// An exact logging-option allowlist also forbids disabling output,
 			// file/prompt logging, and alternative verbosity aliases/overrides.
 			var logging []string
@@ -43,7 +43,7 @@ func TestLlamaLoggingEnvironmentRejectsOverrides(t *testing.T) {
 		"SystemRoot=C:\\Windows", "ProgramFiles=C:\\Program Files", "TEMP=C:\\Temp", "TMP=C:\\Temp", "WINDIR=C:\\Windows",
 		"LLAMA_ARG_LOG_FILE=private.log", "LLAMA_ARG_LOG_VERBOSITY=5", "LLAMA_ARG_LOG_COLORS=on",
 		"LLAMA_ARG_LOG_PREFIX=1", "LLAMA_ARG_LOG_TIMESTAMPS=1",
-		// b10809 discovers config.ini through these Windows locations before
+		// llama.cpp discovers config.ini through these Windows locations before
 		// parsing argv. Neither may re-enable file logging or other overrides.
 		"APPDATA=C:\\ForeignUserConfig", "PROGRAMDATA=C:\\ForeignSystemConfig",
 		"HF_TOKEN=secret", "HTTPS_PROXY=foreign", "PATH=foreign", "GGML_BACKEND_PATH=foreign",

@@ -43,7 +43,7 @@ func walkTar(ctx context.Context, filename string, visit func(*tar.Header, io.Re
 		return err
 	}
 	defer z.Close()
-	r := tar.NewReader(io.LimitReader(z, int64(maxExpandedBytes)+8<<20))
+	r := tar.NewReader(z)
 	for count := 0; ; count++ {
 		h, err := r.Next()
 		if err == io.EOF {
@@ -69,7 +69,6 @@ func walkTar(ctx context.Context, filename string, visit func(*tar.Header, io.Re
 func tarManifest(ctx context.Context, filename string) ([]tarEntry, error) {
 	entries := []tarEntry{}
 	seen := map[string]bool{}
-	var total int64
 	err := walkTar(ctx, filename, func(h *tar.Header, r io.Reader) error {
 		name := strings.TrimSuffix(h.Name, "/")
 		if name == "" || strings.ContainsAny(name, "\\:\x00") || strings.HasPrefix(name, "/") {
@@ -85,10 +84,9 @@ func tarManifest(ctx context.Context, filename string) ([]tarEntry, error) {
 			return ErrUnsafePath
 		}
 		seen[key] = true
-		if h.Size < 0 || h.Size > int64(maxExpandedBytes)-total {
+		if h.Size < 0 {
 			return ErrIntegrity
 		}
-		total += h.Size
 		e := tarEntry{name: name, size: h.Size, mode: 0600}
 		if h.Mode&0111 != 0 {
 			e.mode = 0700
@@ -141,10 +139,6 @@ func tarManifest(ctx context.Context, filename string) ([]tarEntry, error) {
 			}
 			chain[target.name] = true
 		}
-		if target.size > int64(maxExpandedBytes)-total {
-			return nil, ErrIntegrity
-		}
-		total += target.size
 		entries[i] = tarEntry{name: e.name, link: target.name, digest: target.digest, size: target.size, mode: target.mode}
 	}
 	return entries, nil

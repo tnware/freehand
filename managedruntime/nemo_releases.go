@@ -2,7 +2,7 @@ package managedruntime
 
 import (
 	"os"
-	"path/filepath"
+	"runtime"
 	"strings"
 
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
@@ -41,16 +41,6 @@ func newNeMoRecipe(version, backend, name, folder, platform, sha256 string, size
 	return platformRecipe{version: version, Bundle: artifact.Bundle{Executable: folder + executable, Archives: []artifact.Asset{asset}}}
 }
 
-// Existing installations only. New installations always use platformRecipes.
-var previousNeMoRecipes = map[platformRecipeKey]platformRecipe{
-	{NeMoSpeechCPP, "windows", "amd64", "cpu"}:    previousNeMoRecipe("cpu", "windows-x86_64-cpu", "5e4ea81046012edcd77fd8848de8eefb5a4ba38cc26f52eb544ab184695a75d6", 4730421),
-	{NeMoSpeechCPP, "windows", "amd64", "cuda"}:   previousNeMoRecipe("cuda", "windows-x86_64-cuda", "ba024204e76ca2fa4eefa8787506c3c49e418147f627f60cf9206a582b60089c", 106044768),
-	{NeMoSpeechCPP, "windows", "amd64", "vulkan"}: previousNeMoRecipe("vulkan", "windows-x86_64-vulkan", "b5e7b04a637da4eb25a60253e2db65774998e8dfb48c08b4db763009b82ac7ac", 21967184),
-	{NeMoSpeechCPP, "darwin", "arm64", "cpu"}:     previousNeMoRecipe("cpu", "macos-aarch64-cpu", "971661d38d4bf97a63c528d13041a964316d25068d8df045e5b4839848092f25", 3299661),
-	{NeMoSpeechCPP, "darwin", "arm64", "metal"}:   previousNeMoRecipe("metal", "macos-aarch64-metal", "f1dff4f9dd9c96214f8cb78b982812459132df8a4ad1a42409fd94de4a366244", 3465028),
-	{NeMoSpeechCPP, "darwin", "amd64", "cpu"}:     previousNeMoRecipe("cpu", "macos-x86_64-cpu", "042a4612e07460fab6a39b5d862aa1e39d0ac3eaedfdb979f3f5fc12de510c20", 3618245),
-}
-
 // nemoInstallation is a verified runtime on disk.
 type nemoInstallation struct {
 	backend, version, executable string
@@ -58,15 +48,13 @@ type nemoInstallation struct {
 
 func (i nemoInstallation) outdated() bool { return i.version != nemoVersion }
 
-// installedNeMoRecipe picks the release the files claim to be, using the size of
-// the kept archive. It proves nothing: callers verify against the chosen pins.
-func installedNeMoRecipe(root, backend, goos, arch string) (platformRecipe, bool) {
-	key := platformRecipeKey{NeMoSpeechCPP, goos, arch, backend}
-	if previous, ok := previousNeMoRecipes[key]; ok && artifact.Resembles(filepath.Join(root, "runtime"), previous.Bundle) {
+// installedNeMoRecipe picks the release the files claim to be. It proves
+// nothing: callers verify against the chosen pins.
+func installedNeMoRecipe(root, backend string) (platformRecipe, bool) {
+	if previous, ok := previousInstallation(NeMoSpeechCPP, root, backend); ok {
 		return previous, true
 	}
-	recipe, ok := platformRecipes[key]
-	return recipe, ok
+	return recipeFor(NeMoSpeechCPP, runtime.GOOS, runtime.GOARCH, backend)
 }
 
 // nemoModelRelease pins every file one version of a model needs.

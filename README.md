@@ -183,12 +183,14 @@ These checks find damaged or accidentally changed files. They don't protect agai
 | Runtime | Windows x64 | macOS Apple Silicon | macOS Intel |
 | --- | --- | --- | --- |
 | NeMo-Speech.cpp v0.4.0 | CPU or CUDA | Metal; macOS 13.3+ | CPU; macOS 13.3+ |
-| llama.cpp b10809 | CPU, CUDA | CPU, Metal; macOS 13.3+ | CPU; macOS 13.3+ |
-| whisper.cpp v1.8.3 | CPU, CUDA | No managed server recipe | No managed server recipe |
+| llama.cpp b13171 | CPU, CUDA | CPU, Metal; macOS 13.3+ | CPU; macOS 13.3+ |
+| whisper.cpp b5907 (v1.9.6) | CPU, CUDA | No managed server recipe | No managed server recipe |
 
 NeMo automatically selects a fresh installation. Existing pinned Windows Vulkan and Apple Silicon CPU installations remain recognizable. Explicit `InstallBackend` selection applies to llama.cpp and whisper.cpp.
 
-An existing NeMo v0.1.0 installation keeps working with its downloaded models. `Status.UpdateAvailable` reports the newer runtime and `Install` replaces the old one. Until then, `DownloadModel` returns `ErrUpdateRequired`.
+An existing NeMo v0.1.0, llama.cpp b10809 or whisper.cpp v1.8.3 installation keeps working with its downloaded models. `Status.UpdateAvailable` reports the newer runtime and `Install` replaces the old one. llama.cpp and whisper.cpp keep the binary that was chosen, such as CUDA, and all downloaded models.
+
+An older NeMo runtime cannot load the current model files. Its models have `RequiresUpdate` set, and `DownloadModel` returns `ErrUpdateRequired` until the runtime is updated.
 
 The installed Nemotron and Parakeet files keep working after the update. A model with `UpdateAvailable` set has a newer file. Downloading it again installs that file and deletes the old one. The current runtime cannot load the older Magpie voice model, so the update deletes it and Magpie has to be downloaded again.
 

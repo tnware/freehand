@@ -16,7 +16,7 @@ import (
 
 var errWarmup = errors.New("GPU warm-up failed. Try starting the runtime again or select CPU.")
 
-// warmWhisper is startup work, never a health probe. The pinned v1.8.3
+// warmWhisper is startup work, never a health probe. The pinned b5907
 // /inference handler executes audio but has no startup warm-up operation.
 // One second avoids its short-input early return. See the pinned source
 // evidence in testdata/ggml-startup-source.md. Output is discarded.
