@@ -21,7 +21,8 @@ func configureVLLM(ctx context.Context, conn *websocket.Conn, model string) erro
 	return nil
 }
 
-func (s *Session) writeVLLMAudio(ctx context.Context, frame []byte) error {
+// vLLM and llama.cpp share this message.
+func (s *Session) writeBase64Audio(ctx context.Context, frame []byte) error {
 	// Base64 contains no JSON delimiters. Avoid a persistent string copy of pcm.
 	message := append([]byte(`{"type":"input_audio_buffer.append","audio":"`), make([]byte, base64.StdEncoding.EncodedLen(len(frame)))...)
 	base64.StdEncoding.Encode(message[len(`{"type":"input_audio_buffer.append","audio":"`):], frame)

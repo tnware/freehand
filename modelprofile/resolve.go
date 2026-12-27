@@ -29,6 +29,11 @@ func Resolve(id ID, backend compatibility.ID, role compatibility.Role) (Contract
 	if !ok {
 		return Contract{}, errors.New("model profile is not supported for this operation")
 	}
+	for _, row := range definitions {
+		if row.id == d.id && row.role == role && row.backend == backend {
+			d = row
+		}
+	}
 	if d.backend != "" && d.backend != backend {
 		return Contract{}, errors.New("model profile requires the " + string(d.backend) + " backend")
 	}

@@ -26,6 +26,10 @@ type Profile struct {
 	Capabilities          compatibility.Capabilities `json:"capabilities"`
 	Languages             []speechlanguage.Option    `json:"languages,omitempty"`
 	RealtimeLanguageHint  bool                       `json:"realtimeLanguageHint,omitempty"`
+	// MaxRealtimeSeconds is the longest live recording the model can follow, or
+	// zero for no known limit. Stop capture in time: a server that runs out of
+	// context ends the session, and its text is then incomplete.
+	MaxRealtimeSeconds int `json:"maxRealtimeSeconds,omitempty"`
 }
 
 // Contract retains the backend path/response encoding, but narrows request

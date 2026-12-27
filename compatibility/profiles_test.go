@@ -29,7 +29,7 @@ func TestCatalogAndResolverAgree(t *testing.T) {
 	for _, pair := range []struct {
 		id   ID
 		role Role
-	}{{LlamaCPP, Transcription}, {LlamaCPP, Speech}, {Speaches, PostProcessing}, {Generic, Role("unknown")}} {
+	}{{LlamaCPP, Speech}, {Speaches, PostProcessing}, {Generic, Role("unknown")}} {
 		if _, err := Resolve(pair.id, pair.role); err == nil {
 			t.Fatalf("wrong role accepted: %#v", pair)
 		}

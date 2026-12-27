@@ -16,6 +16,8 @@ func TestProfilesRespectSelectedBackendAndRole(t *testing.T) {
 	}{
 		{"nemo realtime", compatibility.NeMoSpeechV1, compatibility.Realtime, []ID{Nemotron35}},
 		{"vllm realtime", compatibility.VLLM, compatibility.Realtime, []ID{Qwen3ASR, VoxtralRealtime}},
+		{"llama realtime", compatibility.LlamaCPP, compatibility.Realtime, []ID{VoxtralRealtime}},
+		{"llama transcription", compatibility.LlamaCPP, compatibility.Transcription, []ID{Generic, Qwen3ASR}},
 		{"generic realtime", compatibility.Generic, compatibility.Realtime, nil},
 		{"generic transcription", compatibility.Generic, compatibility.Transcription, []ID{Generic}},
 		{"cleanup", compatibility.LlamaCPP, compatibility.PostProcessing, []ID{Generic, S1Mini}},
@@ -45,6 +47,7 @@ func TestProfilesOwnNestedMetadata(t *testing.T) {
 		role    compatibility.Role
 	}{
 		{Qwen3ASR, compatibility.VLLM, compatibility.Transcription},
+		{Qwen3ASR, compatibility.LlamaCPP, compatibility.Transcription},
 		{Nemotron35, compatibility.NeMoSpeechV1, compatibility.Transcription},
 		{ParakeetTDT, compatibility.NeMoSpeechV1, compatibility.Transcription},
 		{CohereTranscribe, compatibility.VLLM, compatibility.Transcription},
@@ -78,15 +81,18 @@ func TestProfilesOwnNestedMetadata(t *testing.T) {
 }
 
 func TestDefinitionsAreUniqueAndExecutable(t *testing.T) {
-	seen := map[compatibility.Role]map[ID]bool{}
+	type row struct {
+		role    compatibility.Role
+		id      ID
+		backend compatibility.ID
+	}
+	seen := map[row]bool{}
 	for _, d := range definitions {
-		if seen[d.role] == nil {
-			seen[d.role] = map[ID]bool{}
+		key := row{d.role, d.id, d.backend}
+		if seen[key] {
+			t.Fatalf("duplicate %+v", key)
 		}
-		if seen[d.role][d.id] {
-			t.Fatalf("duplicate %s/%s", d.role, d.id)
-		}
-		seen[d.role][d.id] = true
+		seen[key] = true
 		contract, err := Resolve(d.id, d.backend, d.role)
 		if err != nil || contract.ID != d.id || contract.Backend.Path == "" {
 			t.Fatalf("invalid definition %s/%s: %v", d.role, d.id, err)

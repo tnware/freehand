@@ -2,8 +2,8 @@ package modelprofile
 
 import "go.tnw.sh/freehand/compatibility"
 
-// One row per executable role, in presentation order. A blank backend allows
-// any server implementing that role. Each builder returns fresh nested slices.
+// One row per executable role and server, in presentation order. A blank backend
+// allows any server implementing that role. Each builder returns fresh nested slices.
 type modelDefinition struct {
 	id      ID
 	role    compatibility.Role
@@ -22,12 +22,15 @@ var definitions = []modelDefinition{
 	{MagpieTTS, compatibility.Speech, compatibility.NeMoSpeechV1, magpieTTSProfile},
 	{Qwen3ASR, compatibility.Transcription, compatibility.VLLM, func() Profile { return qwenProfile(compatibility.Transcription) }},
 	{Qwen3ASR, compatibility.Realtime, compatibility.VLLM, func() Profile { return qwenProfile(compatibility.Realtime) }},
+	{Qwen3ASR, compatibility.Transcription, compatibility.LlamaCPP, qwenLlamaProfile},
 	{CohereTranscribe, compatibility.Transcription, compatibility.VLLM, cohereProfile},
 	{VoxtralRealtime, compatibility.Transcription, compatibility.VLLM, voxtralProfile},
 	{VoxtralRealtime, compatibility.Realtime, compatibility.VLLM, voxtralProfile},
+	{VoxtralRealtime, compatibility.Realtime, compatibility.LlamaCPP, voxtralLlamaProfile},
 	{Qwen3TTS, compatibility.Speech, compatibility.VLLMOmni, qwenTTSProfile},
 }
 
+// lookup returns the first row for a model and role, whatever the server.
 func lookup(id ID, role compatibility.Role) (modelDefinition, bool) {
 	id = Effective(id)
 	for _, d := range definitions {
@@ -43,7 +46,7 @@ func lookup(id ID, role compatibility.Role) (modelDefinition, bool) {
 func Profiles(backend compatibility.ID, role compatibility.Role) []Profile {
 	result := []Profile{}
 	for _, d := range definitions {
-		if d.role != role {
+		if d.role != role || d.backend != "" && d.backend != backend {
 			continue
 		}
 		if c, err := Resolve(d.id, backend, role); err == nil {

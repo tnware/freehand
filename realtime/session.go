@@ -26,7 +26,7 @@ const finalizeTimeout = 30 * time.Second
 type Update struct {
 	// Finalized marks a completed NeMo turn. EventID is empty for legacy
 	// finals that cannot be identified across retransmissions. Neither
-	// field is set on provisional updates or vLLM previews.
+	// field is set on provisional updates or vLLM and llama.cpp previews.
 	Finalized bool
 	EventID   string
 	// Final is the cumulative text of completed turns.
@@ -104,8 +104,8 @@ func (s *Session) AbortBeforeCapture() { s.cancel(); s.pipe.Close(); <-s.done }
 func (s *Session) Wait() Result { <-s.done; return s.result }
 
 func (s *Session) writeAudio(ctx context.Context, frame []byte) error {
-	if s.backend == compatibility.VLLM {
-		return s.writeVLLMAudio(ctx, frame)
+	if s.backend == compatibility.VLLM || s.backend == compatibility.LlamaCPP {
+		return s.writeBase64Audio(ctx, frame)
 	}
 	return s.conn.Write(ctx, websocket.MessageBinary, frame)
 }
@@ -126,9 +126,12 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	// credentials cannot become captions, deliverable text, or history.
 	go func(key string) {
 		var result Result
-		if s.backend == compatibility.VLLM {
+		switch s.backend {
+		case compatibility.VLLM:
 			result = s.readVLLM(credentialGuard(key), publish)
-		} else {
+		case compatibility.LlamaCPP:
+			result = s.readLlama(credentialGuard(key), publish)
+		default:
 			result = s.readNeMo(credentialGuard(key), publish)
 		}
 		if result.Err != nil {
@@ -168,7 +171,7 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	if s.ctx.Err() == nil && writeErr == nil {
 		s.committed.Store(true)
 		commit := []byte(`{"type":"input_audio_buffer.commit"}`)
-		if s.backend == compatibility.VLLM {
+		if s.backend == compatibility.VLLM || s.backend == compatibility.LlamaCPP {
 			commit = []byte(`{"type":"input_audio_buffer.commit","final":true}`)
 		}
 		if err := s.conn.Write(s.ctx, websocket.MessageText, commit); err != nil {
