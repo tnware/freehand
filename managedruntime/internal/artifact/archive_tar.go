@@ -81,7 +81,7 @@ func tarManifest(ctx context.Context, filename string) ([]tarEntry, error) {
 			}
 		}
 		key := strings.ToLower(name)
-		if seen[key] || strings.HasPrefix(key, ".release") || key == ".backend" {
+		if seen[key] || strings.HasPrefix(key, ".release") || key == ".backend" || key == installedName {
 			return ErrUnsafePath
 		}
 		seen[key] = true

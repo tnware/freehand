@@ -41,7 +41,7 @@ func safeArchive(z *zip.ReadCloser) error {
 			}
 		}
 		key := strings.ToLower(n)
-		if seen[key] || key == ".release.zip" || key == ".backend" {
+		if seen[key] || key == ".release.zip" || key == ".backend" || key == installedName {
 			return ErrUnsafePath
 		}
 		seen[key] = true

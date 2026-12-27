@@ -132,7 +132,20 @@ func (s *worker) install(install func(context.Context, func(float64)) (string, e
 	})
 }
 
-func (s *worker) RefreshCatalog() error { return s.run("catalog", "", false, s.inspect) }
+// RefreshCatalog reads every installed file again instead of trusting earlier checks.
+func (s *worker) RefreshCatalog() error {
+	return s.run("catalog", "", false, func(ctx context.Context) error {
+		s.recheck()
+		return s.inspect(ctx)
+	})
+}
+
+// recheck discards earlier file checks. Damage is one reason for a failed start.
+func (s *worker) recheck() {
+	if a, ok := s.adapter.(interface{ recheck() error }); ok {
+		_ = a.recheck()
+	}
+}
 
 func (s *worker) DownloadModel(id string) error {
 	if !s.supportsModel(id) {
