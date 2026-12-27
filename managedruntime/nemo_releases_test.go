@@ -69,13 +69,14 @@ func TestPreviousNeMoInstallationKeepsWorking(t *testing.T) {
 		t.Fatalf("previous installation is not usable and updatable: %+v", st)
 	}
 	previous := previousNeMoModels["nemotron-3.5"].path(root)
+	launched := previousNeMoModels["nemotron-3.5"].path(nemoPath(root))
 	installed, err := a.installation(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	launch := a.launch
 	a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {
-		if exe != installed.executable || !slices.Contains(args, previous) {
+		if exe != installed.executable || !slices.Contains(args, launched) {
 			t.Errorf("started %s with %v", exe, args)
 		}
 		return launch(ctx, exe, args, dir, env)

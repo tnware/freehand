@@ -121,14 +121,14 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 		calls = append(calls, strings.Join(args, " "))
 		p := &fakeProcess{done: make(chan struct{}), closeJob: func() {}}
 		if args[0] == "serve" {
-			if args[1] != "--host" || args[2] != "127.0.0.1" || args[5] != "--asr-model" || (args[6] != spec.path(root) && args[6] != previousNeMoModels["nemotron-3.5"].path(root)) {
+			if args[1] != "--host" || args[2] != "127.0.0.1" || args[5] != "--asr-model" || (args[6] != spec.path(nemoPath(root)) && args[6] != previousNeMoModels["nemotron-3.5"].path(nemoPath(root))) {
 				t.Fatalf("unsafe serve argv: %v", args)
 			}
 			speech := false
 			for n, arg := range args {
 				if arg == "--tts-model" {
 					speech = true
-					if n+1 >= len(args) || args[n+1] != modelSpecs["magpie-tts"].path(root) {
+					if n+1 >= len(args) || args[n+1] != modelSpecs["magpie-tts"].path(nemoPath(root)) {
 						t.Fatalf("unverified speech path: %v", args)
 					}
 				}
@@ -242,7 +242,7 @@ func TestAdapterMissingInstallAndIsolation(t *testing.T) {
 	}
 	env := childEnvironment(root, []string{"PATH=system", "NEMO_SPEECH_HTTP_API_KEY=secret", "nemo_speech_model_dir=foreign", "NEMO_SPEECH_HF_BASE_URL=http://bad", "HF_TOKEN=secret"})
 	joined := strings.Join(env, "\n")
-	if strings.Contains(joined, "secret") || strings.Contains(joined, "foreign") || strings.Contains(joined, "http://bad") || !strings.Contains(joined, "NEMO_SPEECH_MODEL_DIR="+filepath.Join(root, "models")) {
+	if strings.Contains(joined, "secret") || strings.Contains(joined, "foreign") || strings.Contains(joined, "http://bad") || !strings.Contains(joined, "NEMO_SPEECH_MODEL_DIR="+filepath.Join(nemoPath(root), "models")) {
 		t.Fatal(env)
 	}
 	if err := a.RemoveModel(t.Context(), "../foreign"); err == nil {

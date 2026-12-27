@@ -47,7 +47,7 @@ func childEnvironment(root string, inherited []string) []string {
 		}
 		env = append(env, v)
 	}
-	return append(env, "NEMO_SPEECH_MODEL_DIR="+filepath.Join(root, "models"))
+	return append(env, "NEMO_SPEECH_MODEL_DIR="+filepath.Join(nemoPath(root), "models"))
 }
 func (a *nemoAdapter) commandProgress(ctx context.Context, runtime nemoInstallation, sample func(), args ...string) ([]byte, error) {
 	p, err := a.launch(ctx, runtime.executable, args, filepath.Join(a.root, "runtime"), childEnvironment(a.root, os.Environ()))
@@ -429,9 +429,10 @@ func (a *nemoAdapter) StartModels(ctx context.Context, id, speechID string) (pro
 	if backend != "cpu" {
 		device = "gpu:0"
 	}
-	args := []string{"serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--asr-model", model.path(a.root), "--device", device, "--no-ui", "--access-log", "--log-format", "json"}
+	modelRoot := nemoPath(a.root)
+	args := []string{"serve", "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--asr-model", model.path(modelRoot), "--device", device, "--no-ui", "--access-log", "--log-format", "json"}
 	if speechID != "" {
-		args = append(args, "--tts-model", speech.path(a.root), "--codec-model", nemoCodecSpec.path(a.root), "--tokenizer-dir", speech.tokenizerDirectory(a.root))
+		args = append(args, "--tts-model", speech.path(modelRoot), "--codec-model", nemoCodecSpec.path(modelRoot), "--tokenizer-dir", speech.tokenizerDirectory(modelRoot))
 	}
 	if backend == "cpu" {
 		args = append(args, "--no-warmup")
