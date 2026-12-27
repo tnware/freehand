@@ -1,5 +1,13 @@
-// Package speechlanguage owns language identifiers and S1-mini input classification.
-// The picker catalog identifies languages; it does not promise model support.
+// Package speechlanguage provides language choices and helpers for interpreting
+// language identifiers reported by speech models.
+//
+// Use [Options] for a general language picker and [Validate] to check the
+// format of a custom value. Check the selected model and server profiles
+// separately to determine which hints a request can send.
+//
+// Use [MergeDetected] to accumulate reported languages across turns.
+// [English] and [Unspecified] classify identifiers without inspecting audio
+// or transcript text.
 package speechlanguage
 
 import (
@@ -9,8 +17,10 @@ import (
 	"unicode/utf8"
 )
 
+// Automatic requests the selected profile's default language behavior.
 const Automatic = "auto"
 
+// Option pairs a request code with a display label.
 type Option struct {
 	Code  string `json:"code"`
 	Label string `json:"label"`
@@ -207,6 +217,8 @@ var identifiers = []struct{ code, label string }{
 	{"zu", "Zulu"},
 }
 
+// Options returns a fresh slice of language codes and English display names.
+// Add [Automatic] separately when the selected profile supports it.
 func Options() []Option {
 	result := make([]Option, 0, len(identifiers))
 	for _, item := range identifiers {
@@ -215,8 +227,8 @@ func Options() []Option {
 	return result
 }
 
-// Validate permits bounded custom server language values.
-// Providers retain responsibility for deciding which selected languages their model supports.
+// Validate accepts up to 32 bytes of UTF-8 without control characters,
+// including the empty string and custom codes absent from [Options].
 func Validate(value string) error {
 	if len(value) > 32 || !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
 		return errors.New("language must be at most 32 UTF-8 bytes with no control characters")
@@ -224,6 +236,8 @@ func Validate(value string) error {
 	return nil
 }
 
+// Unspecified reports whether value is blank, "auto", "und", or "unknown",
+// ignoring case and surrounding whitespace.
 func Unspecified(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "", "auto", "und", "unknown":

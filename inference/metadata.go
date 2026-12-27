@@ -14,10 +14,16 @@ import (
 )
 
 const (
-	MaxDiscoveredModels       = 200
+	// MaxDiscoveredModels limits the number of distinct models returned per probe.
+	MaxDiscoveredModels = 200
+	// MaxDiscoveredModelIDBytes limits the length of each returned model ID.
 	MaxDiscoveredModelIDBytes = 200
 )
 
+// MetadataResult describes a metadata probe. Reachable means the server sent
+// an HTTP response. Check ErrorKind for failure even when Reachable is true.
+// ModelPresence is "listed", "not-listed", or "unavailable". The returned
+// inventory is limited to [MaxDiscoveredModels] distinct IDs.
 type MetadataResult struct {
 	Models              []ModelMetadata
 	ServerVersion       string
@@ -31,9 +37,9 @@ type MetadataResult struct {
 	ModelIDs            []string
 }
 
-// MetadataTarget preserves the saved health-path convention: the leading slash
-// is a required separator, not an instruction to replace the base URL path.
-// For example, a /v1 base with /health probes /v1/health.
+// MetadataTarget returns the probe kind and URL without contacting the server.
+// An empty health path selects the models route. A leading slash keeps the
+// base path, so /health on a /v1 base selects /v1/health.
 func MetadataTarget(base, health string) (probe, requestedURL string, err error) {
 	probe = "models"
 	suffix := "models"
@@ -45,6 +51,9 @@ func MetadataTarget(base, health string) (probe, requestedURL string, err error)
 	return
 }
 
+// TestMetadata checks the model inventory or health route without invoking
+// a model. A successful inventory lookup establishes only what the server
+// advertises. A health check leaves ModelPresence set to "unavailable".
 func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (result MetadataResult) {
 	result.ModelPresence = "unavailable"
 	selected, err := input.Endpoint.snapshot()
@@ -52,7 +61,7 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 		result.ErrorKind = "invalid_settings"
 		return
 	}
-	base, health, key, model, headers := selected.BaseURL, input.HealthPath, selected.APIKey, input.Model, selected.Headers
+	base, health, key, model := selected.BaseURL, input.HealthPath, selected.APIKey, input.Model
 	started := time.Now()
 	defer func() { result.LatencyMilliseconds = time.Since(started).Milliseconds() }()
 	result.ModelPresence = "unavailable"
@@ -66,12 +75,7 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 		result.ErrorKind = "invalid_url"
 		return result
 	}
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	for name, value := range headers {
-		req.Header.Set(name, value)
-	}
+	selected.applyHeaders(req)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		result.ErrorKind = metadataNetworkErrorKind(err)

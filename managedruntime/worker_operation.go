@@ -46,7 +46,8 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 	s.status.StartupProgress = nil
 	s.status.Phase = phase
 	s.status.Acquisition = AcquisitionProgress{}
-	s.status.Operation = Operation{ID: operationSequence.Add(1), Kind: phase, Model: model, Outcome: "running"}
+	s.status.Operation = Operation{ID: operationSequence.Add(1), Kind: phase, Model: model, Outcome: OutcomeRunning}
+	s.completion = &operationCompletion{done: make(chan struct{})}
 	s.status.Error = ""
 	s.status.Progress = -1
 	if state != "" {
@@ -68,8 +69,9 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		// initial notification, without advertising a terminal-but-busy state.
 		s.publicationMu.Lock()
 		s.mu.Lock()
-		keep := (phase == "start" || phase == "startup" || phase == "restart") && err == nil && s.process != nil
-		if !keep {
+		// A new launch transfers cancellation to its process monitor.
+		// A repeated Start on an existing process still owns its temporary context.
+		if s.operationCancel != nil {
 			cancel()
 		}
 		s.operationCancel = nil
@@ -78,11 +80,11 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		s.status.Phase = ""
 		s.status.Progress = -1
 		kind := "none"
-		s.status.Operation.Outcome = "succeeded"
+		s.status.Operation.Outcome = OutcomeSucceeded
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				kind = "cancelled"
-				s.status.Operation.Outcome = "cancelled"
+				s.status.Operation.Outcome = OutcomeCancelled
 				if s.process == nil {
 					if s.status.Backend == "" {
 						s.status.State = "not_installed"
@@ -92,7 +94,7 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 				}
 			} else {
 				kind = "runtime"
-				s.status.Operation.Outcome = "failed"
+				s.status.Operation.Outcome = OutcomeFailed
 				s.status.Error = "Managed speech could not complete the operation. Check setup and try again."
 				if errors.Is(err, errProviderRunning) {
 					s.status.Error = errProviderRunning.Error()
@@ -100,9 +102,10 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 				if errors.Is(err, errCUDAUnavailable) {
 					s.status.Error = errCUDAUnavailable.Error()
 				}
-				// Metadata failure does not invalidate a separately supervised live
-				// process. Its monitor still clears the endpoint on process exit.
-				if phase != "catalog" || s.process == nil || s.status.State != "running" || !s.endpoint.Enabled || s.endpoint.BaseURL == "" || s.endpoint.Model == "" {
+				// Only a non-selected model can be removed without stopping the
+				// active process. Its independent endpoint survives inspection errors.
+				independent := phase == "catalog" || phase == "remove_model"
+				if !independent || s.status.State != "running" || !s.liveEndpointLocked() {
 					s.status.State = "error"
 					s.endpoint = runtimeEndpoint{}
 				}
@@ -114,6 +117,8 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 			s.endpoint = runtimeEndpoint{}
 		}
 		s.busy = false
+		s.completion.result = s.status.Operation
+		close(s.completion.done)
 		snapshot := s.publicationLocked()
 		s.mu.Unlock()
 		if s.logger != nil {

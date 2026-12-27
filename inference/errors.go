@@ -7,12 +7,30 @@ import (
 	"net"
 )
 
+// Error describes an inference failure without exposing request data or peer bodies.
+// Use [errors.AsType] with *Error to inspect Kind and Status. Status is zero
+// when the error carries no HTTP status code.
+//
+// Kind is one of these values:
+//   - before sending: "invalid_settings", "invalid_file", "request_too_large"
+//   - while sending: "request", "network", "timeout", "cancelled"
+//   - from the server: "http", with Status set
+//   - while reading the response: "response", "response_too_large",
+//     "malformed_response", "unexpected_response", "empty_response",
+//     "incomplete_response", "credential_reflection", "timeout", "cancelled"
 type Error struct {
 	Kind    string
 	Status  int
 	Message string
 }
 
+// Is lets [errors.Is] match cancelled and timeout errors against
+// [context.Canceled] and [context.DeadlineExceeded], respectively.
+func (e *Error) Is(target error) bool {
+	return (target == context.Canceled && e.Kind == "cancelled") || (target == context.DeadlineExceeded && e.Kind == "timeout")
+}
+
+// Error formats the classification, optional HTTP status, and client message.
 func (e *Error) Error() string {
 	if e.Status != 0 {
 		return fmt.Sprintf("%s (%d): %s", e.Kind, e.Status, e.Message)
@@ -23,7 +41,7 @@ func (e *Error) Error() string {
 // DiagnosticKind exposes only the bounded client classification to logs.
 func (e *Error) DiagnosticKind() string { return e.Kind }
 
-func requestFailure(err error, ctx context.Context, operation string) error {
+func requestFailure(err error, ctx context.Context, operation string) *Error {
 	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
 		return &Error{Kind: "cancelled", Message: operation + " cancelled"}
 	}
@@ -37,15 +55,25 @@ func requestFailure(err error, ctx context.Context, operation string) error {
 	return &Error{Kind: "network", Message: operation + " failed"}
 }
 
-// FileStreamUnsupportedError carries only client-classified capability
-// evidence. Provider response bodies remain behind the network boundary.
-// PartialText is populated only when accepted SSE transcript events preceded
-// an incompatible event, so callers can preserve that result without retrying.
+// responseFailure keeps cancellation and deadlines distinguishable from a
+// connection that failed while the response body was being read.
+func responseFailure(err error, ctx context.Context, operation, message string) *Error {
+	if failure := requestFailure(err, ctx, operation); failure.Kind != "network" {
+		return failure
+	}
+	return &Error{Kind: "response", Message: message}
+}
+
+// FileStreamUnsupportedError indicates that a profile, server, or response
+// format did not support the requested file stream. Reason identifies the
+// cause. PartialText may contain private text accepted before an incompatible
+// event. Treat it as provisional and keep it out of logs.
 type FileStreamUnsupportedError struct {
 	Reason      string
 	PartialText string
 }
 
+// Error describes the failure without including PartialText.
 func (e *FileStreamUnsupportedError) Error() string {
 	return "stream_unsupported: streamed file transcript unavailable"
 }

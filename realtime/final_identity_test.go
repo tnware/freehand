@@ -16,6 +16,9 @@ func TestNeMoFinalEventIdentity(t *testing.T) {
 		updates int
 		fail    bool
 	}{
+		{"missing transcript", []string{`{"event_id":"one","transcript":"first"}`, `{"event_id":"two"}`}, "", 1, true},
+		{"null transcript", []string{`{"event_id":"one","transcript":"first"}`, `{"event_id":"two","transcript":null}`}, "", 1, true},
+		{"silent final", []string{`{"event_id":"one","transcript":""}`}, "", 1, false},
 		{"duplicate", []string{`{"event_id":"one","transcript":"hello"}`, `{"event_id":"one","transcript":"hello"}`}, "hello", 1, false},
 		{"repeated-phrase", []string{`{"event_id":"one","transcript":"hello"}`, `{"event_id":"two","transcript":"hello"}`}, "hello hello", 2, false},
 		{"conflicting", []string{`{"event_id":"one","transcript":"hello"}`, `{"event_id":"one","transcript":"changed"}`}, "", 1, true},

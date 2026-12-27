@@ -2,15 +2,22 @@ package inference
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 )
 
-func rejectsStreamingParameter(status int, body []byte) bool {
-	switch status {
+// rejectsStreaming reads a bounded error body for evidence that the server
+// refused the stream parameter. It reads nothing for unrelated status codes.
+func rejectsStreaming(resp *http.Response) bool {
+	switch resp.StatusCode {
 	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType,
 		http.StatusUnprocessableEntity, http.StatusNotImplemented:
 	default:
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxStreamRejection+1))
+	if err != nil || len(body) > maxStreamRejection {
 		return false
 	}
 	var payload any

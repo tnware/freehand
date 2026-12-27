@@ -14,7 +14,14 @@ func (s *worker) startProcess(ctx context.Context) error {
 	}
 	p := s.configuration
 	generation := s.generation
-	running := s.process != nil
+	if s.process != nil {
+		defer s.mu.Unlock()
+		if !s.liveEndpointLocked() {
+			return ErrNotReady
+		}
+		s.status.State = "running"
+		return nil
+	}
 	installed := false
 	speechInstalled := p.SpeechModel == ""
 	for _, m := range s.status.Models {
@@ -26,12 +33,7 @@ func (s *worker) startProcess(ctx context.Context) error {
 		}
 	}
 	s.mu.Unlock()
-	if running {
-		s.mu.Lock()
-		s.status.State = "running"
-		s.mu.Unlock()
-		return nil
-	}
+
 	if !p.Enabled || !installed || !speechInstalled {
 		return ErrNotReady
 	}
@@ -76,6 +78,7 @@ func (s *worker) startProcess(ctx context.Context) error {
 	s.process = proc
 	s.endpoint = endpoint
 	s.processCancel = s.operationCancel
+	s.operationCancel = nil // The monitor now owns this launch context.
 	s.status.State = "running"
 	// Reserve shutdown ownership while admission is still locked; launching
 	// with WaitGroup.Go after unlocking would race Close.

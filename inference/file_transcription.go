@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 
-	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/modelprofile"
 )
 
@@ -16,11 +15,16 @@ const (
 	maxStreamRejection = 64 << 10
 )
 
-// FileTranscriptionCallbacks reports bounded, non-audio progress while a
-// stored file is uploaded and, for SSE responses, transcript text arrives.
-// UploadProgress and UploadComplete run on the upload goroutine; response
-// callbacks run on the calling goroutine. Callbacks must return promptly and
-// synchronize any state shared with the host. They must not wait for this call.
+// FileTranscriptionCallbacks provides optional progress notifications.
+// UploadProgress counts file bytes read. UploadComplete signals that the
+// multipart writer finished. It does not guarantee server acceptance.
+// Both run on the upload goroutine and may overlap with response callbacks
+// on the calling goroutine. Synchronize shared state and return promptly
+// without waiting for [Client.TranscribeFile] to finish.
+//
+// Delta delivers provisional text. StreamBuffered signals a JSON response to
+// a streaming request. If the JSON contains a completed transcript instead of
+// buffered events, StreamUnsupported receives "completed_json".
 type FileTranscriptionCallbacks struct {
 	UploadProgress    func(sent, total int64)
 	UploadComplete    func()
@@ -29,34 +33,24 @@ type FileTranscriptionCallbacks struct {
 	StreamUnsupported func(reason string)
 }
 
-// TranscribeFile sends a stored audio file without buffering it in memory.
-// The caller owns and closes r. A streaming request accepts both current
-// OpenAI typed events and the segment-shaped SSE emitted by older Speaches
-// releases. Some compatible peers ignore stream=true and return JSON; that is
-// treated as a successful completed response rather than retried.
+// TranscribeFile uploads from input.Reader without buffering the entire file.
+// When Stream is set, it decodes server-sent events for the selected profile
+// and also accepts a completed JSON response. It never retries the upload
+// to negotiate streaming.
+//
+// Check the error before using the transcript. A stream that fails, times out,
+// or is canceled may leave partial text in the result. For incompatible
+// events, check [FileStreamUnsupportedError.PartialText] instead.
 func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequest) (TranscriptionResult, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
 		return TranscriptionResult{}, err
 	}
-	base, model, language, key, headers := selected.BaseURL, input.Model, input.Language, selected.APIKey, selected.Headers
+	model, key := input.Model, selected.APIKey
 	filename, size, r, stream, callbacks := input.Filename, input.Size, input.Reader, input.Stream, input.Callbacks
-	contract, err := resolveContract(input.ModelProfile, input.CompatibilityProfile, compatibility.Transcription)
+	contract, language, err := prepareTranscription(input.ModelProfile, input.CompatibilityProfile, model, input.Language, input.Options)
 	if err != nil {
 		return TranscriptionResult{}, err
-	}
-	if !contract.Capabilities.ServerLoadedModel && strings.TrimSpace(model) == "" {
-		return TranscriptionResult{}, &Error{Kind: "invalid_settings", Message: "choose a transcription model"}
-	}
-	if err := validateTranscriptionOptions(input.ModelProfile, input.CompatibilityProfile, input.Options); err != nil {
-		return TranscriptionResult{}, err
-	}
-	if err := modelprofile.ValidateLanguage(input.ModelProfile, compatibility.Transcription, language, nil); err != nil {
-		return TranscriptionResult{}, &Error{Kind: "invalid_settings", Message: err.Error()}
-	}
-	language, err = contract.TranscriptionLanguage(language)
-	if err != nil {
-		return TranscriptionResult{}, &Error{Kind: "invalid_settings", Message: "invalid transcription language selection"}
 	}
 	if stream && !contract.Capabilities.FileStreaming {
 		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "profile_streaming_unavailable"}
@@ -67,23 +61,32 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	if size <= 0 {
 		return TranscriptionResult{}, &Error{Kind: "invalid_file", Message: "audio file is empty"}
 	}
-	u, err := endpoint(base, contract.Path)
-	if err != nil {
-		return TranscriptionResult{}, err
-	}
-
 	pipeReader, pipeWriter := io.Pipe()
 	mw := multipart.NewWriter(pipeWriter)
-	boundary := mw.Boundary()
-	contentLength, err := multipartLength(boundary, filename, size, model, language, stream, input.Options, contract)
+	form := transcriptionForm{
+		filename: filename, model: model, language: language, stream: stream,
+		options: input.Options, contract: contract,
+	}
+	contentLength, err := form.contentLength(mw.Boundary(), size)
 	if err != nil {
 		_ = pipeReader.Close()
 		_ = pipeWriter.Close()
 		return TranscriptionResult{}, err
 	}
+	accept := "application/json"
+	if stream {
+		accept = "text/event-stream"
+	}
+	req, err := selected.post(ctx, contract.Path, pipeReader, contentLength, mw.FormDataContentType(), accept)
+	if err != nil {
+		pipeWriter.Close()
+		return TranscriptionResult{}, err
+	}
+	stopClose := context.AfterFunc(ctx, func() { _ = pipeReader.CloseWithError(ctx.Err()) })
+	defer stopClose()
 	writeDone := make(chan error, 1)
 	go func() {
-		writeErr := writeFileMultipart(mw, filename, model, language, stream, input.Options, contract, &progressReader{
+		writeErr := form.write(mw, &progressReader{
 			reader: r,
 			total:  size,
 			onRead: callbacks.UploadProgress,
@@ -102,25 +105,6 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 		writeDone <- writeErr
 	}()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, pipeReader)
-	if err != nil {
-		_ = pipeReader.Close()
-		return TranscriptionResult{}, err
-	}
-	req.ContentLength = contentLength
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	if stream {
-		req.Header.Set("Accept", "text/event-stream")
-	} else {
-		req.Header.Set("Accept", "application/json")
-	}
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	for name, value := range headers {
-		req.Header.Set(name, value)
-	}
-
 	resp, err := c.http.Do(req)
 	if err != nil {
 		_ = pipeReader.Close()
@@ -129,10 +113,12 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// Stopping an unfinished upload closes the connection, which can discard
+		// the rest of the response. Read the reason for a stream rejection first.
+		rejected := stream && rejectsStreaming(resp)
 		_ = pipeReader.Close()
 		<-writeDone
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxStreamRejection+1))
-		if stream && len(body) <= maxStreamRejection && rejectsStreamingParameter(resp.StatusCode, body) {
+		if rejected {
 			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "stream_parameter_rejected"}
 		}
 		message := "transcription request failed"
@@ -141,29 +127,37 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 		}
 		return TranscriptionResult{}, &Error{Kind: "http", Status: resp.StatusCode, Message: message}
 	}
-	// A peer may send successful response headers while the transport is still
-	// consuming the multipart pipe. Keep the reader alive until the writer
-	// has finished; closing it as soon as Do returns truncates larger uploads.
-	writeErr := <-writeDone
-	_ = pipeReader.Close()
-	if writeErr != nil && ctx.Err() == nil {
-		return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
-	}
-
+	// Drain early responses while the transport is still uploading. Waiting for
+	// the writer first can deadlock a full-duplex peer with a full send buffer.
 	var result TranscriptionResult
 	if stream && strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		result, err = readTranscriptionSSEContract(resp.Body, key, callbacks.Delta, contract.Capabilities)
+		result, err = readTranscriptionSSEContract(ctx, resp.Body, key, callbacks.Delta, contract.Capabilities)
 	} else {
-		result, err = readTranscriptionJSON(resp.Body, maxFileResponse, key)
+		result, err = readTranscriptionJSON(ctx, resp.Body, maxFileResponse, key)
 		if err == nil && stream {
 			if callbacks.StreamBuffered != nil {
 				callbacks.StreamBuffered()
 			}
 			if looksLikeBufferedTranscriptionSSE(result.Text) {
-				result, err = readTranscriptionSSEContract(strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
+				result, err = readTranscriptionSSEContract(ctx, strings.NewReader(result.Text), key, callbacks.Delta, contract.Capabilities)
 			} else if callbacks.StreamUnsupported != nil {
 				callbacks.StreamUnsupported("completed_json")
 			}
+		}
+	}
+	if err != nil {
+		_ = pipeReader.Close()
+	}
+	// Only the transport closes a successful request body. It may still be
+	// consuming EOF after the writer has reported completion.
+	writeErr := <-writeDone
+	if err == nil {
+		// A buffered final event can still be decoded after a callback cancels
+		// the request. Keep the text for recovery without reporting success.
+		if ctx.Err() != nil {
+			err = requestFailure(ctx.Err(), ctx, "audio file transcription")
+		} else if writeErr != nil {
+			return TranscriptionResult{}, &Error{Kind: "request", Message: "audio file could not be uploaded"}
 		}
 	}
 	if key != "" && strings.Contains(result.Text, key) {

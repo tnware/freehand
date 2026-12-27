@@ -17,6 +17,9 @@ func configureNeMo(ctx context.Context, conn *websocket.Conn, cfg Options, creat
 	if cfg.Model != "" && created.Session.Model != cfg.Model {
 		return errors.New("the realtime server loaded a different model; refresh its model selection")
 	}
+	if cfg.Language == "" {
+		cfg.Language = "auto"
+	}
 	phrases := []string{}
 	for line := range strings.SplitSeq(cfg.Nemotron.Vocabulary, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
@@ -66,6 +69,9 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 				publish(update)
 			}
 		case "conversation.item.input_audio_transcription.completed":
+			if event.Transcript == nil {
+				return Result{Err: errors.New("realtime final was missing its transcript")}
+			}
 			// The qualified server assigns event_id before sending each final.
 			// Retain only bounded IDs and payload digests, never duplicate text.
 			if len(event.EventID) > 256 {
@@ -88,10 +94,10 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 				}
 				seen[event.EventID] = digest
 			}
-			if err := guard.check(append(event.Languages, event.Language, event.Transcript)...); err != nil {
+			if err := guard.check(append(event.Languages, event.Language, *event.Transcript)...); err != nil {
 				return Result{Err: err}
 			}
-			text, detected := modelprofile.StripNemotronLanguageTag(event.Transcript)
+			text, detected := modelprofile.StripNemotronLanguageTag(*event.Transcript)
 			for _, candidate := range append(event.Languages, event.Language, detected) {
 				if speechlanguage.Unspecified(candidate) {
 					continue

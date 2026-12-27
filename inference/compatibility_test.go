@@ -47,7 +47,7 @@ func TestProfileRequestsPreserveExistingWireContracts(t *testing.T) {
 						t.Errorf("speech fields changed: %v", request)
 					}
 					w.Header().Set("Content-Type", "audio/wav")
-					io.WriteString(w, "fixture-audio")
+					w.Write(fixtureWAV(t))
 				default:
 					t.Errorf("unexpected path %s", r.URL.Path)
 					w.WriteHeader(404)
@@ -64,8 +64,8 @@ func TestProfileRequestsPreserveExistingWireContracts(t *testing.T) {
 			if err != nil || result.Text != "hello" {
 				t.Fatalf("file: %#v %v", result, err)
 			}
-			audio, err := client.SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL + "/nested/v1", AllowInsecureHTTP: true, APIKey: "captured-key", Headers: nil}, CompatibilityProfile: id, Model: "chosen-model", Voice: "voice-id", Input: "hello", Speed: 1})
-			if err != nil || string(audio) != "fixture-audio" || calls != 3 {
+			audio, err := client.SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL + "/nested/v1", AllowInsecureHTTP: true, APIKey: "captured-key", Headers: nil}, CompatibilityProfile: id, Model: "chosen-model", Voice: "voice-id", Input: "hello"})
+			if err != nil || string(audio) != string(fixtureWAV(t)) || calls != 3 {
 				t.Fatalf("speech/call count: %q %v %d", audio, err, calls)
 			}
 		})

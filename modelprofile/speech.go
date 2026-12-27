@@ -9,16 +9,43 @@ import (
 	"go.tnw.sh/freehand/compatibility"
 )
 
+// SpeechOptions selects a synthesis language and style where supported.
+// Leave both fields empty to use the selected profile's defaults.
 type SpeechOptions struct {
 	Language     string `json:"language"`
 	Instructions string `json:"instructions"`
 }
 
+// PrepareSpeech validates all speech settings and resolves zero speed to normal playback.
+func PrepareSpeech(id ID, backend compatibility.ID, voice string, speed float64, options SpeechOptions) (compatibility.Contract, float64, error) {
+	c, err := Resolve(id, backend, compatibility.Speech)
+	if err != nil {
+		return compatibility.Contract{}, 0, err
+	}
+	if err := validateSpeechOptions(c, voice, options); err != nil {
+		return compatibility.Contract{}, 0, err
+	}
+	if err := validateSpeed(c, speed); err != nil {
+		return compatibility.Contract{}, 0, err
+	}
+	if speed == 0 {
+		speed = 1
+	}
+	return c.Backend, speed, nil
+}
+
+// ValidateSpeechOptions checks model-specific voice, language, and style rules.
+// Use [PrepareSpeech] to check speed in the same call.
 func ValidateSpeechOptions(id ID, backend compatibility.ID, voice string, options SpeechOptions) error {
 	c, err := Resolve(id, backend, compatibility.Speech)
 	if err != nil {
 		return err
 	}
+	return validateSpeechOptions(c, voice, options)
+}
+
+func validateSpeechOptions(c Contract, voice string, options SpeechOptions) error {
+	id := c.ID
 	if options.Instructions != "" && !c.Capabilities.SpeechInstructions {
 		return errors.New("style instructions are unavailable for this speech profile")
 	}

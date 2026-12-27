@@ -3,6 +3,8 @@ package compatibility
 // NeMoSpeechV1 is the NeMo-Speech.cpp v0.1.0 project-specific WebSocket
 // protocol. It is deliberately separate from OpenAI Realtime compatibility.
 const NeMoSpeechV1 ID = "nemo-speech-v1"
+
+// Realtime selects a live WebSocket session instead of an HTTP file upload.
 const Realtime Role = "realtime"
 
 func realtimeProfiles() []Profile {

@@ -111,3 +111,50 @@ func TestCatalogFailureCannotResurrectExitedProcess(t *testing.T) {
 		t.Fatal("catalog failure resurrected dead endpoint")
 	}
 }
+
+type removalFailure struct{ workerAdapter }
+
+func (*removalFailure) RemoveModel(context.Context, string) error {
+	return errors.New("private removal failure")
+}
+
+func TestUnrelatedRemovalFailurePreservesEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		inspect bool
+	}{
+		{"delete", false}, {"reinspect", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := runningConcurrencyWorker(t)
+			before, err := resolveWorker(w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.inspect {
+				a := &recoveryAdapter{}
+				a.inspectError.Store(true)
+				w.adapter = a
+			} else {
+				w.adapter = &removalFailure{}
+			}
+			if err := w.RemoveModel("parakeet-tdt"); err != nil {
+				t.Fatal(err)
+			}
+			catalogComplete(t, w)
+			if st := w.GetStatus(); st.Operation.Outcome != "failed" || st.State != "running" {
+				t.Fatalf("state=%s, operation=%+v", st.State, st.Operation)
+			}
+			if got, err := resolveWorker(w); err != nil || got != before {
+				t.Fatalf("lost endpoint: %+v, %v", got, err)
+			}
+			if err := w.Start(); err != nil {
+				t.Fatal(err)
+			}
+			catalogComplete(t, w)
+			if got, err := resolveWorker(w); err != nil || got != before {
+				t.Fatalf("start lost endpoint: %+v, %v", got, err)
+			}
+		})
+	}
+}

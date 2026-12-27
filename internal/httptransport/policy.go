@@ -53,7 +53,12 @@ func Headers(headers map[string]string) (map[string]string, error) {
 	if len(headers) > 32 {
 		return nil, errors.New("at most 32 custom headers are allowed")
 	}
-	blocked := map[string]bool{"authorization": true, "host": true, "content-type": true, "content-length": true, "cookie": true, "connection": true, "keep-alive": true, "proxy-authenticate": true, "proxy-authorization": true, "te": true, "trailer": true, "transfer-encoding": true, "upgrade": true}
+	blocked := map[string]bool{
+		"accept": true, "authorization": true, "host": true, "content-type": true,
+		"content-length": true, "cookie": true, "connection": true, "keep-alive": true,
+		"proxy-authenticate": true, "proxy-authorization": true, "te": true,
+		"trailer": true, "transfer-encoding": true, "upgrade": true,
+	}
 	seen := make(map[string]bool, len(headers))
 	total := 0
 	for name, value := range headers {
@@ -86,6 +91,13 @@ func SnapshotClient(source *http.Client) *http.Client {
 	} else {
 		client.Transport = &http.Transport{Proxy: http.ProxyFromEnvironment, MaxIdleConns: 4, MaxIdleConnsPerHost: 2, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second}
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error {
+		// For 307 and 308, net/http may have called GetBody before consulting
+		// this policy. No transport will receive the denied request to close it.
+		if next.Body != nil {
+			next.Body.Close()
+		}
+		return http.ErrUseLastResponse
+	}
 	return &client
 }

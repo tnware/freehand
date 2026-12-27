@@ -8,9 +8,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/speechlanguage"
 )
 
+// Nemotron35 selects Nemotron 3.5 on NeMo-Speech.cpp for recorded or live audio.
 const Nemotron35 ID = "nemotron-3.5-streaming"
 
 const (
@@ -29,12 +31,15 @@ type NemotronOptions struct {
 // Excludes the eight adaptation-only locales that require model training.
 var nemotronLocales = []string{"auto", "en-US", "en-GB", "es-US", "es-ES", "fr-FR", "fr-CA", "it-IT", "pt-BR", "pt-PT", "nl-NL", "de-DE", "tr-TR", "ru-RU", "ar-AR", "hi-IN", "ja-JP", "ko-KR", "vi-VN", "uk-UA", "pl-PL", "sv-SE", "cs-CZ", "nb-NO", "da-DK", "bg-BG", "fi-FI", "hr-HR", "sk-SK", "zh-CN", "hu-HU", "ro-RO", "et-EE"}
 
+// NemotronLanguages lists automatic detection and locales supported without adaptation.
 func NemotronLanguages() []speechlanguage.Option {
 	out := make([]speechlanguage.Option, 0, len(nemotronLocales))
+	options := speechlanguage.Options()
 	for _, code := range nemotronLocales {
+		base, _, _ := strings.Cut(code, "-")
 		label := code
-		for _, option := range speechlanguage.Options() {
-			if option.Code == strings.Split(code, "-")[0] {
+		for _, option := range options {
+			if option.Code == base {
 				label = option.Label + " (" + code + ")"
 				break
 			}
@@ -47,6 +52,7 @@ func NemotronLanguages() []speechlanguage.Option {
 	return out
 }
 
+// ValidateNemotron checks an explicit locale or "auto" and recognition hints.
 func ValidateNemotron(language string, options NemotronOptions) error {
 	if !slices.Contains(nemotronLocales, language) {
 		return errors.New("choose a language supported by the Nemotron base model")
@@ -95,4 +101,11 @@ func StripNemotronLanguageTag(text string) (string, string) {
 		}
 	}
 	return text, ""
+}
+
+func nemotronProfile() Profile {
+	return Profile{ID: Nemotron35, Name: "Nemotron 3.5 ASR streaming",
+		Description: "32 base-model locales and vocabulary boosting. Live text is provisional until finalized.",
+		Languages:   NemotronLanguages(), RealtimeLanguageHint: true,
+		Capabilities: compatibility.Capabilities{LanguageHint: true, Realtime: true, NeMoTranscriptionControls: true}}
 }

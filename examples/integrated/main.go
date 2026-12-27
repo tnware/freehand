@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.tnw.sh/freehand/compatibility"
@@ -32,9 +34,10 @@ func run() (result error) {
 	provider := flag.String("provider", "", "Explicit transcription provider ID")
 	model := flag.String("model", "", "Explicit installed catalog model ID")
 	audio := flag.String("audio", "", "Selected audio file to transcribe")
+	expect := flag.String("expect-file", "", "Qualify a short fixture against a UTF-8 transcript without printing either")
 	flag.Parse()
-	if *data == "" || *provider == "" || *model == "" || *audio == "" {
-		return errors.New("provide -data, -provider, -model, and -audio for one explicit transcription")
+	if !filepath.IsAbs(*data) || *provider == "" || *model == "" || *audio == "" {
+		return errors.New("provide an absolute -data, -provider, -model, and -audio for one explicit transcription")
 	}
 	instance := managedruntime.Instance{ID: *id, Name: "Example runtime", Provider: managedruntime.ProviderID(*provider), Model: *model}
 	if err := managedruntime.ValidateInstance(instance); err != nil {
@@ -53,6 +56,22 @@ func run() (result error) {
 		return errors.New("selected audio must be a regular file")
 	}
 
+	var want string
+	if *expect != "" {
+		if info.Size() <= 0 || info.Size() > 8<<20 {
+			return errors.New("qualification requires a nonempty recording up to 8 MiB")
+		}
+		f, err := os.Open(*expect)
+		if err != nil {
+			return errors.New("could not open the expected transcript")
+		}
+		defer f.Close()
+		b, err := io.ReadAll(io.LimitReader(f, 65537))
+		want = strings.TrimSpace(string(b))
+		if err != nil || len(b) > 65536 || want == "" {
+			return errors.New("expected a nonempty reference transcript up to 64 KiB")
+		}
+	}
 	host, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	ctx, cancel := context.WithTimeout(host, 5*time.Minute)
@@ -62,39 +81,35 @@ func run() (result error) {
 	if err := manager.Initialize(ctx); err != nil {
 		return errors.New("runtime manager initialization failed")
 	}
+	if _, err := manager.WaitOperation(ctx, instance.ID, 0); err != nil {
+		return fmt.Errorf("inspect runtime: %w", err)
+	}
 	if err := manager.Start(managedruntime.InstanceRequest{InstanceID: instance.ID}); err != nil {
 		return errors.New("runtime start was not admitted; this example requires an installed engine and model")
 	}
-	endpoint, err := awaitEndpoint(ctx, manager, instance)
+	endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
 	if err != nil {
 		return err
 	}
 	client := inference.New()
 	defer client.CloseIdleConnections()
 	// Managed endpoints receive no remote credential or custom headers.
-	transcript, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{Endpoint: inference.Endpoint{BaseURL: endpoint.BaseURL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}, Model: endpoint.Model, Language: "", Filename: filepath.Base(*audio), Size: info.Size(), Reader: file, Stream: false, Callbacks: inference.FileTranscriptionCallbacks{}, CompatibilityProfile: endpoint.Contract.CompatibilityProfile, ModelProfile: endpoint.Contract.ModelProfile})
+	transcript, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
+		Endpoint: inference.Endpoint{BaseURL: endpoint.BaseURL, AllowInsecureHTTP: true},
+		Model:    endpoint.Model, Filename: filepath.Base(*audio), Size: info.Size(), Reader: file,
+		CompatibilityProfile: endpoint.Contract.CompatibilityProfile,
+		ModelProfile:         endpoint.Contract.ModelProfile,
+	})
 	if err != nil {
-		return errors.New("transcription request failed")
+		return fmt.Errorf("transcribe: %w", err)
+	}
+	if *expect != "" {
+		if strings.TrimSpace(transcript.Text) != want {
+			return errors.New("transcript differed from the reference")
+		}
+		fmt.Println("Transcription matched the reference")
+		return nil
 	}
 	fmt.Println(transcript.Text)
 	return nil
-}
-
-func awaitEndpoint(ctx context.Context, manager *managedruntime.Manager, instance managedruntime.Instance) (managedruntime.ResolvedEndpoint, error) {
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		if endpoint, err := manager.ResolveFor(instance, compatibility.Transcription); err == nil {
-			return endpoint, nil
-		}
-		status := manager.GetInstances()[0].Status
-		if status.Operation.Outcome == "failed" || status.Operation.Outcome == "cancelled" {
-			return managedruntime.ResolvedEndpoint{}, errors.New("runtime startup did not complete successfully")
-		}
-		select {
-		case <-ctx.Done():
-			return managedruntime.ResolvedEndpoint{}, ctx.Err()
-		case <-ticker.C:
-		}
-	}
 }

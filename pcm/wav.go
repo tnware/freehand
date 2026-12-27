@@ -6,7 +6,12 @@ import (
 )
 
 // PCM16WAV wraps mono or stereo little-endian PCM16 in a canonical RIFF/WAVE
-// container. The returned buffer owns a copy of the input audio.
+// container. Supply the rate in Hz and interleave stereo samples. The returned
+// buffer owns a copy of the input audio. Incomplete sample frames and values
+// that exceed the WAV format's size limits return an error.
+//
+// Empty input produces a header with no samples. [ValidatePCM16WAV] requires
+// at least one complete sample frame.
 func PCM16WAV(pcm []byte, sampleRate, channels uint32) ([]byte, error) {
 	if sampleRate == 0 || (channels != 1 && channels != 2) {
 		return nil, errors.New("PCM16 format is invalid")

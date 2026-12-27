@@ -2,6 +2,7 @@ package inference
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"strings"
@@ -11,14 +12,14 @@ import (
 	"go.tnw.sh/freehand/compatibility"
 )
 
-func readTranscriptionSSE(reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
+func readTranscriptionSSE(ctx context.Context, reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
 	contract, _ := compatibility.Resolve(compatibility.Generic, compatibility.Transcription)
-	return readTranscriptionSSEContract(reader, key, onDelta, contract.Capabilities)
+	return readTranscriptionSSEContract(ctx, reader, key, onDelta, contract.Capabilities)
 }
 
-func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(string), caps compatibility.Capabilities) (TranscriptionResult, error) {
+func readTranscriptionSSEContract(ctx context.Context, reader io.Reader, key string, onDelta func(string), caps compatibility.Capabilities) (TranscriptionResult, error) {
 	if caps.VLLMTranscriptionEvents {
-		return readVLLMTranscriptionSSE(reader, key, onDelta)
+		return readVLLMTranscriptionSSE(ctx, reader, key, onDelta)
 	}
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
@@ -26,10 +27,15 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 	var completed *string
 	var metadata ResponseMetadata
 	typedStream := false
+	ended := false
 	// Only already accepted, credential-checked text may survive an incomplete
 	// response. Keep this a response failure, not evidence to disable streaming.
 	incomplete := func(message string) (TranscriptionResult, error) {
-		return TranscriptionResult{Text: accumulated.String(), Metadata: ResponseMetadata{RequestCount: 1}}, &Error{Kind: "response", Message: message}
+		partial := TranscriptionResult{Text: accumulated.String(), Metadata: ResponseMetadata{RequestCount: 1}}
+		if err := scanner.Err(); err != nil {
+			return partial, responseFailure(err, ctx, "audio file transcription", message)
+		}
+		return partial, &Error{Kind: "response", Message: message}
 	}
 	readBytes := 0
 	dataEvents := 0
@@ -44,7 +50,14 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
+		if data == "" {
+			continue
+		}
+		if ended {
+			return incomplete("transcription stream continued after completion")
+		}
+		if data == "[DONE]" {
+			ended = true
 			continue
 		}
 		dataEvents++
@@ -66,7 +79,21 @@ func readTranscriptionSSEContract(reader io.Reader, key string, onDelta func(str
 			SystemFingerprint string          `json:"system_fingerprint"`
 		}
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
+			// The scanner yields a truncated last line after a read error.
+			if scanner.Err() != nil {
+				return incomplete("transcription stream could not be read")
+			}
 			return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "invalid_sse_event", PartialText: accumulated.String()}
+		}
+		if completed != nil {
+			switch event.Type {
+			case "transcript.text.delta", "transcript.text.done":
+				return incomplete("transcription data followed its final event")
+			case "":
+				if event.Text != nil {
+					return incomplete("transcription segment followed its final event")
+				}
+			}
 		}
 		switch event.Type {
 		case "transcript.text.delta":

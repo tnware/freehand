@@ -49,3 +49,25 @@ For an isolated bridge network, create a task-specific Docker network and select
 Map `ubuntu-latest` explicitly to your chosen image with `-P ubuntu-latest=IMAGE`. Use `--pull=false` for an image already present locally. The checks require no publication credentials.
 
 `act` does not enforce every GitHub feature, including job timeouts, permissions and concurrency. Monitor the one selected job and stop it if it stalls. A Linux container checks workflow wiring and portable fixtures; it cannot establish native Windows/macOS behavior, GitHub token permissions, branch protection, or release publication. Record the image, act version, selected job, resource limits, and deviations alongside results.
+
+## Performance and fuzz checks
+
+Run these separately from the deterministic suite. The normal test run also executes all fuzz seeds.
+
+```sh
+go test -run '^$' -bench . -benchmem -count=5 ./pcm ./inference ./realtime
+go test -run '^$' -fuzz FuzzValidatePCM16WAV -fuzztime=30s -parallel=2 ./pcm
+go test -run '^$' -fuzz FuzzTranscriptionFinality -fuzztime=30s -parallel=2 ./inference
+```
+
+Record Go version, CPU, OS and architecture when comparing results. The frame benchmark reuses the pool. The 8 MiB upload benchmark writes multipart data to a discard sink. Stream benchmarks exercise 512 typed deltas and a single Qwen preview with an existing 512-word prefix. These measure local processing and allocation costs only.
+
+## Qualifying one installed model
+
+Use a dedicated directory and an already installed model. The following example is an explicit Windows x64 whisper.cpp check. Use a short, non-sensitive PCM16 WAV and a reviewed UTF-8 reference transcript. The check accepts at most 8 MiB of audio and 64 KiB of reference text, uses a five-minute context and performs one transcription. It does not download or iterate over models. Run it only on a host with sufficient memory for the selected engine and weights.
+
+```powershell
+go run ./examples/integrated -data $data -provider whisper-cpp -model tiny.en -audio fixture.wav -expect-file expected.txt
+```
+
+The command compares text after trimming surrounding whitespace. A mismatch exits unsuccessfully without printing either text. Record the library commit, runtime and model revisions, OS, architecture, accelerator, fixture identifier and outcome. Repeat manually for a different explicitly selected combination when its recipe changes. Keep live qualification out of CI. Check installation, model acquisition, cancellation, start, readiness and process exit separately on each target OS. A matching fixture establishes interoperability for that one case, not general accuracy.

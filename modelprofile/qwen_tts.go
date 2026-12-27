@@ -5,6 +5,7 @@ import (
 	"go.tnw.sh/freehand/speechlanguage"
 )
 
+// Qwen3TTS selects the CustomVoice speakers and style controls on vLLM-Omni.
 const Qwen3TTS ID = "qwen3-tts-customvoice"
 
 func qwenTTSProfile() Profile {

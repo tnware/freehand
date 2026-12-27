@@ -5,8 +5,8 @@ import (
 	"slices"
 )
 
-// ApplyInstances applies metadata without persistence. Durable settings writers
-// must instead ReserveInstances before committing and finish that reservation.
+// ApplyInstances replaces the inventory without calling SaveInstances.
+// Use [ReserveInstances] before committing a durable settings transaction.
 func ApplyInstances(m *Manager, instances []Instance) error {
 	r, err := ReserveInstances(m, instances)
 	if err != nil {
@@ -190,6 +190,9 @@ func (m *Manager) change(update func([]Instance) ([]Instance, error)) error {
 	return nil
 }
 
+// SetInstance adds or updates an instance by ID, invoking SaveInstances when
+// configured. A provider change requires a new ID. Changing the selected model
+// stops the previous process. Call [Manager.Start] to launch the new selection.
 func (m *Manager) SetInstance(i Instance) error {
 	if err := ValidateInstance(i); err != nil {
 		return err
@@ -205,6 +208,9 @@ func (m *Manager) SetInstance(i Instance) error {
 	})
 }
 
+// DeleteInstance removes an inventory entry, invoking SaveInstances when
+// configured, and shuts down its worker. Installed files remain on disk.
+// To uninstall them, complete [Manager.Remove] before deleting the entry.
 func (m *Manager) DeleteInstance(r InstanceRequest) error {
 	return m.change(func(rows []Instance) ([]Instance, error) {
 		for n := range rows {

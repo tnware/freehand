@@ -1,13 +1,13 @@
 package modelprofile
 
 import (
-	"errors"
 	"strings"
 
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/speechlanguage"
 )
 
+// Qwen3ASR selects Qwen3-ASR on vLLM for recorded or live audio.
 const Qwen3ASR ID = "qwen3-asr"
 
 // Model-card language names also identify structured realtime output headers.
@@ -46,18 +46,6 @@ func qwenProfile(role compatibility.Role) Profile {
 		p.Capabilities.FileStreaming = true
 	}
 	return p
-}
-
-func validateQwenLanguage(language string) error {
-	if speechlanguage.Unspecified(language) {
-		return nil
-	}
-	for _, option := range qwenProfile(compatibility.Transcription).Languages {
-		if option.Code == language {
-			return nil
-		}
-	}
-	return errors.New("choose a language supported by Qwen3-ASR on vLLM")
 }
 
 // QwenRealtimeText removes only recognized structured language headers. vLLM

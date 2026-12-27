@@ -16,9 +16,12 @@ type ModelMetadata struct {
 	Device     string `json:"device"`
 }
 
-// TestProfileMetadata narrows NeMo's mixed inventory to this task. An absent
-// capability remains unknown; metadata never enables an unqualified profile.
-// An empty role preserves the complete saved-connection catalog for all its tasks.
+// TestProfileMetadata checks metadata for the selected backend. For NeMo,
+// Role filters ModelIDs and ModelPresence while Models retains the full
+// bounded inventory. Entries with no advertised capability remain eligible.
+// After a successful NeMo inventory check at a /v1 base, the client also
+// tries the sibling /health route for a version. Failure of this optional
+// probe leaves the inventory usable.
 func (c *Client) TestProfileMetadata(ctx context.Context, input ProfileMetadataRequest) MetadataResult {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {

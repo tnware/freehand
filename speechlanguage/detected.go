@@ -5,9 +5,12 @@ import (
 	"strings"
 )
 
-// MergeDetected normalizes both inputs into at most eight distinct languages
-// without modifying either input. Overflow is represented as multiple languages
-// (ISO 639 mul), never silently classified as English.
+// MergeDetected combines left then right in first-seen order, leaving both
+// inputs unchanged. It trims whitespace and skips invalid, unspecified, and
+// duplicate values. Comparisons between retained codes are case-sensitive.
+//
+// The result holds at most eight codes. If more distinct codes appear, the
+// last slot becomes "mul" (multiple languages) unless "mul" is already present.
 func MergeDetected(left, right []string) []string {
 	var result []string
 	for _, input := range [][]string{left, right} {

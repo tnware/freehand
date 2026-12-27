@@ -28,15 +28,21 @@ type TranscriptionOptions struct {
 // ValidateTranscriptionOptions checks field bounds and backend support.
 // Errors describe the field, never the user-provided contents.
 func ValidateTranscriptionOptions(id ID, options TranscriptionOptions) error {
-	if err := ValidateTranscriptionFields(options); err != nil {
-		return err
-	}
-	if options.NeMo != (NeMoOptions{}) && id != NeMoSpeechV1 {
-		return errors.New("NeMo transcription controls require the NeMo-Speech.cpp backend")
-	}
 	contract, err := Resolve(id, Transcription)
 	if err != nil {
 		return err
+	}
+	return contract.ValidateTranscriptionOptions(options)
+}
+
+// ValidateTranscriptionOptions checks the fields against this wire contract.
+// A model profile may narrow the capabilities before calling this method.
+func (contract Contract) ValidateTranscriptionOptions(options TranscriptionOptions) error {
+	if err := ValidateTranscriptionFields(options); err != nil {
+		return err
+	}
+	if options.NeMo != (NeMoOptions{}) && contract.ID != NeMoSpeechV1 {
+		return errors.New("NeMo transcription controls require the NeMo-Speech.cpp backend")
 	}
 	if options.Prompt != "" && !contract.Capabilities.TranscriptionPrompt {
 		return errors.New("transcription context is unavailable for this profile")

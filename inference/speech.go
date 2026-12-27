@@ -1,19 +1,22 @@
 package inference
 
 import (
-	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
-	"net/http"
+	"math"
 	"strings"
 
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/modelprofile"
+	"go.tnw.sh/freehand/pcm"
 )
 
 const maxSpeechResponse = 32 << 20
 
+// SpeechRequest selects a voice and optional model-specific controls.
+// A successful request returns a complete mono or stereo PCM16 WAV.
 type SpeechRequest struct {
 	Endpoint             Endpoint
 	Options              modelprofile.SpeechOptions
@@ -22,26 +25,22 @@ type SpeechRequest struct {
 	Model                string
 	Voice                string
 	Input                string
-	Speed                float64
+	// Speed defaults to 1. A fixed-speed model accepts only 0 or 1.
+	Speed float64
 }
 
-// SynthesizeSpeech invokes the standard OpenAI-compatible speech endpoint.
-// It requests buffered WAV so hosts do not need a compressed-audio decoder.
+// SynthesizeSpeech returns a complete mono or stereo PCM16 WAV recording
+// for caller-managed playback. It rejects malformed recordings and responses
+// larger than 32 MiB. If a server streamed the WAV with unknown-size markers
+// (0xffffffff), the returned header contains the received sizes instead.
 func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]byte, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
 		return nil, err
 	}
-	base, key := selected.BaseURL, selected.APIKey
-	contract, err := resolveContract(input.ModelProfile, input.CompatibilityProfile, compatibility.Speech)
+	contract, speed, err := modelprofile.PrepareSpeech(input.ModelProfile, input.CompatibilityProfile, input.Voice, input.Speed, input.Options)
 	if err != nil {
-		return nil, err
-	}
-	if err := modelprofile.ValidateSpeechOptions(input.ModelProfile, input.CompatibilityProfile, input.Voice, input.Options); err != nil {
 		return nil, &Error{Kind: "invalid_settings", Message: err.Error()}
-	}
-	if input.Speed != 1 && !contract.Capabilities.SpeechSpeed {
-		return nil, &Error{Kind: "invalid_settings", Message: "speech speed is unavailable for this profile"}
 	}
 	request := struct {
 		Language       string  `json:"language,omitempty"`
@@ -53,7 +52,7 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 		ResponseFormat string  `json:"response_format"`
 		Speed          float64 `json:"speed"`
 		Stream         *bool   `json:"stream,omitempty"`
-	}{Model: input.Model, Input: input.Input, Voice: input.Voice, ResponseFormat: "wav", Speed: input.Speed}
+	}{Model: input.Model, Input: input.Input, Voice: input.Voice, ResponseFormat: "wav", Speed: speed}
 	if input.ModelProfile == modelprofile.Qwen3TTS {
 		request.Language = modelprofile.QwenSpeechLanguageName(input.Options.Language)
 		request.Instructions = input.Options.Instructions
@@ -70,22 +69,11 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	if err != nil {
 		return nil, err
 	}
-	defer zeroBytes(body)
-	u, err := endpoint(base, contract.Path)
+	payload := newRequestPayload(body)
+	defer payload.release()
+	req, err := selected.postPayload(ctx, contract.Path, payload, "application/json", "audio/wav")
 	if err != nil {
 		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "audio/wav, audio/*")
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	for name, value := range selected.Headers {
-		req.Header.Set(name, value)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -103,7 +91,7 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	}
 	audio, err := io.ReadAll(io.LimitReader(resp.Body, maxSpeechResponse+1))
 	if err != nil {
-		return nil, &Error{Kind: "response", Message: "speech audio could not be read"}
+		return nil, responseFailure(err, ctx, "speech generation", "speech audio could not be read")
 	}
 	if len(audio) > maxSpeechResponse {
 		zeroBytes(audio)
@@ -112,5 +100,37 @@ func (c *Client) SynthesizeSpeech(ctx context.Context, input SpeechRequest) ([]b
 	if len(audio) == 0 {
 		return nil, &Error{Kind: "empty_response", Message: "speech endpoint returned no audio"}
 	}
+	resolveStreamedWAVSizes(audio)
+	if err := pcm.ValidatePCM16WAV(audio); err != nil {
+		clear(audio)
+		return nil, &Error{Kind: "unexpected_response", Message: "speech endpoint did not return a complete PCM16 WAV recording"}
+	}
 	return audio, nil
+}
+
+// resolveStreamedWAVSizes replaces the 0xffffffff markers that an encoder
+// writes when it cannot seek back to record the audio length. Call it only
+// after the HTTP body ends without error. Its length supplies the real sizes,
+// and strict validation still applies to the rest of the recording.
+func resolveStreamedWAVSizes(wav []byte) {
+	const unknown = math.MaxUint32
+	le := binary.LittleEndian
+	if len(wav) < 12 || le.Uint32(wav[4:]) != unknown {
+		return
+	}
+	le.PutUint32(wav[4:], uint32(len(wav)-8))
+	for rest := wav[12:]; len(rest) >= 8; {
+		size := uint64(le.Uint32(rest[4:]))
+		if string(rest[:4]) == "data" {
+			if size == unknown {
+				le.PutUint32(rest[4:], uint32(len(rest)-8))
+			}
+			return
+		}
+		next := 8 + size + size%2
+		if next > uint64(len(rest)) {
+			return
+		}
+		rest = rest[next:]
+	}
 }

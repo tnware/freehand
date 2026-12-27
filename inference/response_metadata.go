@@ -8,8 +8,8 @@ const (
 )
 
 // Usage contains optional usage values reported by an inference endpoint.
-// Nil values mean the endpoint did not report that metric; they are never
-// inferred from audio duration, transcript length, or another metric.
+// A nil metric is unavailable. The client never infers usage from audio
+// duration, transcript length, or another metric.
 type Usage struct {
 	Type                  string
 	InputTokens           *int64
@@ -25,6 +25,7 @@ type Usage struct {
 	UpstreamCost          *float64
 }
 
+// Reported returns true if a usage type or any metric is present, including zero.
 func (u Usage) Reported() bool {
 	return u.Type != "" || u.InputTokens != nil || u.OutputTokens != nil ||
 		u.TotalTokens != nil || u.AudioInputTokens != nil || u.TextInputTokens != nil ||
@@ -48,6 +49,7 @@ type Performance struct {
 	CachedPromptTokens             *int64
 }
 
+// Reported returns true if any performance metric is present, including zero.
 func (p Performance) Reported() bool {
 	return p.PromptTokens != nil || p.PromptMilliseconds != nil ||
 		p.PromptMillisecondsPerToken != nil || p.PromptTokensPerSecond != nil ||
@@ -56,9 +58,9 @@ func (p Performance) Reported() bool {
 		p.CachedPromptTokens != nil
 }
 
-// ResponseMetadata is bounded metadata returned alongside a successful
-// inference result. RequestCount and the report counts make partial metadata
-// explicit when several checkpoint requests are aggregated.
+// ResponseMetadata contains optional server details for one or more requests.
+// Compare the usage, cost, and performance report counts with RequestCount
+// to see how many requests contributed to each category.
 type ResponseMetadata struct {
 	RequestID              string
 	ResponseID             string
@@ -78,6 +80,8 @@ type ResponseMetadata struct {
 	PerformanceReportCount int
 }
 
+// Reported returns true if any metadata is available beyond the request
+// and report counts.
 func (m ResponseMetadata) Reported() bool {
 	return m.RequestID != "" || m.ResponseID != "" || m.EffectiveModel != "" ||
 		m.Provider != "" || m.FinishReason != "" || m.ServiceTier != "" ||
@@ -86,11 +90,17 @@ func (m ResponseMetadata) Reported() bool {
 		m.Usage.Reported() || m.Performance.Reported()
 }
 
+// TranscriptionResult pairs transcript text with optional server metadata.
+// A failed [Client.TranscribeFile] call may return partial text for recovery.
+// Only a nil error establishes that the transcript is complete.
 type TranscriptionResult struct {
 	Text     string
 	Metadata ResponseMetadata
 }
 
+// ChatCompletionResult contains the first reply and optional server metadata.
+// If the server reports an output length limit, the result retains metadata
+// and omits the incomplete reply.
 type ChatCompletionResult struct {
 	Text     string
 	Metadata ResponseMetadata

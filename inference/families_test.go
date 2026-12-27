@@ -92,7 +92,7 @@ func TestQwenTTSSpeechAndVoiceFixtures(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "audio/wav")
-		_, _ = w.Write([]byte("fixture WAV"))
+		_, _ = w.Write(fixtureWAV(t))
 	}))
 	defer server.Close()
 	c := New()

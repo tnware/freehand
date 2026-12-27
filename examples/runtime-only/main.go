@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 
 	"go.tnw.sh/freehand/managedruntime"
 )
@@ -28,12 +29,14 @@ func run() (result error) {
 	provider := flag.String("provider", "", "Explicit provider ID")
 	model := flag.String("model", "", "Explicit installed catalog model ID")
 	start := flag.Bool("start", false, "Start the selected installed model; never downloads")
+	install := flag.Bool("install", false, "Explicitly install the selected provider's runtime")
+	download := flag.Bool("download", false, "Explicitly download the single selected model")
 	flag.Parse()
 
 	var instances []managedruntime.Instance
-	if *start {
-		if *data == "" || *provider == "" || *model == "" {
-			return errors.New("starting requires -data, -provider, and -model")
+	if *start || *install || *download {
+		if !filepath.IsAbs(*data) || *provider == "" || *model == "" {
+			return errors.New("setup and startup require an absolute -data, -provider, and -model")
 		}
 		instances = []managedruntime.Instance{{ID: *id, Name: "Example runtime", Provider: managedruntime.ProviderID(*provider), Model: *model}}
 		if err := managedruntime.ValidateInstances(instances); err != nil {
@@ -57,14 +60,41 @@ func run() (result error) {
 	if err := manager.Initialize(ctx); err != nil {
 		return errors.New("runtime manager initialization failed")
 	}
-	if !*start {
+	if len(instances) == 0 {
 		for _, provider := range manager.GetProviders() {
 			fmt.Printf("%s: supported=%t, catalog entries=%d\n", provider.Name, provider.Supported, len(provider.Models))
 		}
 		return nil
 	}
+	if _, err := manager.WaitOperation(ctx, *id, 0); err != nil {
+		return fmt.Errorf("inspect runtime: %w", err)
+	}
+	if *install {
+		if err := manager.Install(managedruntime.InstanceRequest{InstanceID: *id}); err != nil {
+			return err
+		}
+		if _, err := manager.WaitOperation(ctx, *id, 0); err != nil {
+			return fmt.Errorf("install runtime: %w", err)
+		}
+		fmt.Println("Runtime installed")
+	}
+	if *download {
+		if err := manager.DownloadModel(managedruntime.ModelRequest{InstanceID: *id, Model: *model}); err != nil {
+			return err
+		}
+		if _, err := manager.WaitOperation(ctx, *id, 0); err != nil {
+			return fmt.Errorf("download model: %w", err)
+		}
+		fmt.Println("Model installed")
+	}
+	if !*start {
+		return nil
+	}
 	if err := manager.Start(managedruntime.InstanceRequest{InstanceID: *id}); err != nil {
 		return errors.New("runtime start was not admitted; inspect installation and host requirements")
+	}
+	if _, err := manager.WaitOperation(ctx, *id, 0); err != nil {
+		return fmt.Errorf("start runtime: %w", err)
 	}
 	lastState := ""
 	for {
@@ -73,7 +103,7 @@ func run() (result error) {
 			return nil
 		case <-updates:
 			status := manager.GetInstances()[0].Status
-			if status.Operation.Outcome == "failed" || status.Operation.Outcome == "cancelled" {
+			if status.State != "running" {
 				return errors.New("runtime operation did not complete successfully")
 			}
 			if status.State != lastState {

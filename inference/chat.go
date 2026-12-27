@@ -1,33 +1,28 @@
 package inference
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
-	"net/http"
 	"strings"
 
-	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/modelprofile"
 )
 
 const maxChatRequest = 2 << 20
 
-// ChatCompletion sends one bounded, non-streaming OpenAI-compatible chat
-// completion. Response bodies controlled by the peer are never reflected in
-// errors, matching the transcription boundary above.
+// ChatCompletion sends a system prompt and a user prompt in one non-streaming
+// request. It limits the encoded request to 2 MiB and the response to 1 MiB.
+// If the server reports a "length" finish reason, it returns an [Error] of
+// kind "incomplete_response" and withholds the partial reply.
 func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCompletionResult, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
 		return ChatCompletionResult{}, err
 	}
-	base, model, key, systemPrompt, userPrompt := selected.BaseURL, input.Model, selected.APIKey, input.SystemPrompt, input.UserPrompt
-	contract, err := resolveContract(input.ModelProfile, input.CompatibilityProfile, compatibility.PostProcessing)
+	model, key, systemPrompt, userPrompt := input.Model, selected.APIKey, input.SystemPrompt, input.UserPrompt
+	contract, err := modelprofile.PrepareCleanup(input.ModelProfile, input.CompatibilityProfile, input.Options)
 	if err != nil {
-		return ChatCompletionResult{}, err
-	}
-	if err := modelprofile.ValidateCleanup(input.ModelProfile, input.CompatibilityProfile, input.Options); err != nil {
 		return ChatCompletionResult{}, &Error{Kind: "invalid_settings", Message: err.Error()}
 	}
 	type message struct {
@@ -63,24 +58,14 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 		return ChatCompletionResult{}, err
 	}
 	if len(body) > maxChatRequest {
+		clear(body)
 		return ChatCompletionResult{}, &Error{Kind: "request_too_large", Message: "post-processing request exceeds 2 MiB"}
 	}
-	defer zeroBytes(body)
-	u, err := endpoint(base, contract.Path)
+	payload := newRequestPayload(body)
+	defer payload.release()
+	req, err := selected.postPayload(ctx, contract.Path, payload, "application/json", "application/json")
 	if err != nil {
 		return ChatCompletionResult{}, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
-	if err != nil {
-		return ChatCompletionResult{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	for name, value := range selected.Headers {
-		req.Header.Set(name, value)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -89,7 +74,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	defer resp.Body.Close()
 	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
-		return ChatCompletionResult{}, &Error{Kind: "response", Message: "post-processing response could not be read"}
+		return ChatCompletionResult{}, responseFailure(err, ctx, "post-processing request", "post-processing response could not be read")
 	}
 	if len(responseBody) > maxResponse {
 		return ChatCompletionResult{}, &Error{Kind: "response_too_large", Message: "post-processing response exceeds 1 MiB"}

@@ -1,10 +1,8 @@
-// Package compatibility defines the bounded server contracts implemented by
-// Freehand. A selected contract is configuration, never inferred from a URL or
-// model inventory. Capabilities describe client support, not every server model.
 package compatibility
 
 import "errors"
 
+// ID selects the server protocol independently of its URL and model name.
 type ID string
 
 const (
@@ -20,6 +18,7 @@ const (
 	OpenedAISpeech ID = "openedai-speech"
 )
 
+// Role identifies the operation for which a protocol is being selected.
 type Role string
 
 const (
@@ -50,6 +49,7 @@ type Capabilities struct {
 	TranscriptionTemperature    bool `json:"transcriptionTemperature"`
 }
 
+// Profile describes one server adapter for a particular role.
 type Profile struct {
 	ID           ID           `json:"id"`
 	Label        string       `json:"label"`
@@ -58,6 +58,7 @@ type Profile struct {
 	Capabilities Capabilities `json:"capabilities"`
 }
 
+// Catalog groups server profiles by operation, including unavailable adapters.
 type Catalog struct {
 	Realtime       []Profile `json:"realtime"`
 	Transcription  []Profile `json:"transcription"`
@@ -79,6 +80,7 @@ func Effective(id ID) ID {
 	return id
 }
 
+// Profiles returns a fresh catalog that callers can filter or reorder.
 func Profiles() Catalog {
 	return Catalog{Realtime: realtimeProfiles(), Transcription: options(Transcription), PostProcessing: options(PostProcessing), Speech: options(Speech)}
 }
@@ -136,6 +138,8 @@ func options(role Role) []Profile {
 	return result
 }
 
+// Resolve returns the route and capabilities for an implemented server and role.
+// It rejects unknown IDs, unavailable adapters, and unsupported combinations.
 func Resolve(id ID, role Role) (Contract, error) {
 	id = Effective(id)
 	for _, profile := range options(role) {

@@ -13,6 +13,11 @@ import (
 	"go.tnw.sh/freehand/pcm"
 )
 
+// ErrAudioOverflow means the input pool ran out of frames. A partial recording
+// cannot produce a successful result.
+var ErrAudioOverflow = errors.New("realtime audio input overflowed")
+
+// MaxTranscriptBytes bounds transcript growth in each session, including previews.
 const MaxTranscriptBytes = 256 * 1024
 const finalizeTimeout = 30 * time.Second
 
@@ -24,25 +29,32 @@ type Update struct {
 	// field is set on provisional updates or vLLM previews.
 	Finalized bool
 	EventID   string
-	Final     string
-	Partial   string
-	Turn      uint64
+	// Final is the cumulative text of completed turns.
+	Final string
+	// Partial is the provisional text following Final.
+	Partial string
+	// Turn starts at one and advances when a final replaces a preview.
+	// Use EventID to identify a completed NeMo turn.
+	Turn uint64
 }
 
-// Result contains authoritative final text only. An Err means no deliverable text.
+// Result contains the complete transcript when Err is nil. A successful
+// recording of silence can have empty Text. Discard the text on error.
 type Result struct {
-	Text              string
-	Language          string
-	Languages         []string
+	Text string
+	// Language is the language code parsed from Qwen output, "multilingual"
+	// for mixed output, or empty when no recognized header was present.
+	Language string
+	// Languages holds the distinct locales detected across NeMo turns.
+	// The marker "mul" indicates unknown or excess language evidence.
+	Languages []string
+	// AudioMilliseconds is the duration of audio sent, including final padding.
 	AudioMilliseconds int64
 	Err               error
 }
 
-// Session owns one configured realtime connection and a bounded PCM16 input
-// pipe. The host owns the input producer: stop it and close Input() on success,
-// cancellation, or Failed. Canceling the parent context stops network work;
-// Wait completes only after the producer has closed and queued audio is drained.
-// Done and Failed expose receive-only notifications.
+// Session owns the connection and audio queue for one recording. Obtain a
+// session from [Open] or [Client.Open]. The caller owns the input producer.
 type Session struct {
 	committed    atomic.Bool
 	conn         *websocket.Conn
@@ -56,11 +68,15 @@ type Session struct {
 	modelProfile modelprofile.ID
 }
 
-// AudioInput is the producer side of a session. Stop the producer before Close.
-// A false WritePCM means input was rejected or exhausted; do not retry a prefix.
-// Close requests finalization after queued audio is consumed.
+// AudioInput accepts audio from one producer for the lifetime of a session.
 type AudioInput interface {
+	// WritePCM copies raw 16 kHz mono PCM16 into the bounded queue.
+	// On false, stop capture and close the input. Never retry the buffer
+	// because a prefix may already be queued. Pool exhaustion fails the
+	// session with [ErrAudioOverflow].
 	WritePCM([]byte) bool
+	// Close pads the last frame with silence and requests finalization
+	// after queued audio drains. Stop the producer before calling Close.
 	Close()
 }
 
@@ -69,19 +85,22 @@ type audioInput struct{ pipe *pcm.FramePipe }
 func (a audioInput) WritePCM(input []byte) bool { return a.pipe.WritePCM(input) }
 func (a audioInput) Close()                     { a.pipe.Close() }
 
-// Input exposes only the producer capability, never the session's frame reader.
+// Input returns the same producer queue on every call.
 func (s *Session) Input() AudioInput { return audioInput{pipe: s.pipe} }
 
 // Done is closed after workers have stopped and the producer's input is drained.
 func (s *Session) Done() <-chan struct{} { return s.done }
 
-// Failed is closed when the host must stop its input producer after a failure.
+// Failed closes on a session error so the caller can stop the producer
+// and close the input. It remains open on success. Use [Session.Done] to
+// observe completion in either case.
 func (s *Session) Failed() <-chan struct{} { return s.failed }
 
 // AbortBeforeCapture cancels and joins a session whose producer never started.
 func (s *Session) AbortBeforeCapture() { s.cancel(); s.pipe.Close(); <-s.done }
 
-// Wait joins workers and returns final text or a bounded, non-content-bearing error.
+// Wait returns the final result after the caller closes the input and the
+// session finishes. It blocks until then, even after cancellation.
 func (s *Session) Wait() Result { <-s.done; return s.result }
 
 func (s *Session) writeAudio(ctx context.Context, frame []byte) error {
@@ -123,6 +142,10 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	// Always drain after cancellation until the native producer closes. This
 	// releases pooled audio and prevents a full pipe blocking capture shutdown.
 	for frame := range s.pipe.Frames() {
+		if s.pipe.Exhausted() && writeErr == nil {
+			writeErr = ErrAudioOverflow
+			fail()
+		}
 		if s.ctx.Err() == nil && writeErr == nil {
 			writeCtx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
 			if err := s.writeAudio(writeCtx, frame); err != nil {
@@ -134,6 +157,11 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 			cancel()
 		}
 		s.pipe.Release(frame)
+	}
+	// Exhaustion can race the last write. The producer has stopped at this point.
+	if s.pipe.Exhausted() {
+		writeErr = ErrAudioOverflow
+		fail()
 	}
 	timer := time.AfterFunc(finalizeTimeout, s.cancel)
 	defer timer.Stop()
@@ -152,7 +180,7 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	// A rejected response cancels an in-flight writer. Preserve that security
 	// classification instead of replacing it with the consequential send error.
 	if _, reflected := errors.AsType[credentialReflectionError](s.result.Err); writeErr != nil && !reflected {
-		s.result.Err = writeErr
+		s.result = Result{Err: writeErr}
 	}
 	s.result.AudioMilliseconds = bytes * 1000 / (pcm.SampleRate * 2)
 }

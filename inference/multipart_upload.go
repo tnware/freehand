@@ -3,6 +3,7 @@ package inference
 import (
 	"bytes"
 	"io"
+	"math"
 	"mime/multipart"
 	"strings"
 
@@ -27,7 +28,17 @@ func (r *progressReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func writeFileMultipart(mw *multipart.Writer, filename, model, language string, stream bool, options compatibility.TranscriptionOptions, contract compatibility.Contract, file io.Reader) error {
+// Keep the encoded fields identical between content-length calculation,
+// streaming uploads and in-memory recordings.
+type transcriptionForm struct {
+	filename, model, language string
+	stream                    bool
+	options                   compatibility.TranscriptionOptions
+	contract                  compatibility.Contract
+}
+
+func (f transcriptionForm) write(mw *multipart.Writer, file io.Reader) error {
+	contract, options := f.contract, f.options
 	if contract.ID == compatibility.NeMoSpeechV1 {
 		if err := writeNeMoOptions(mw, options.NeMo); err != nil {
 			return err
@@ -35,12 +46,12 @@ func writeFileMultipart(mw *multipart.Writer, filename, model, language string, 
 	}
 
 	if !contract.Capabilities.ServerLoadedModel {
-		if err := mw.WriteField("model", model); err != nil {
+		if err := mw.WriteField("model", f.model); err != nil {
 			return err
 		}
 	}
-	if language != "" {
-		if err := mw.WriteField("language", language); err != nil {
+	if f.language != "" {
+		if err := mw.WriteField("language", f.language); err != nil {
 			return err
 		}
 	}
@@ -51,7 +62,7 @@ func writeFileMultipart(mw *multipart.Writer, filename, model, language string, 
 	if err := mw.WriteField("response_format", format); err != nil {
 		return err
 	}
-	if stream {
+	if f.stream {
 		if err := mw.WriteField("stream", "true"); err != nil {
 			return err
 		}
@@ -59,8 +70,7 @@ func writeFileMultipart(mw *multipart.Writer, filename, model, language string, 
 	if err := writeTranscriptionOptions(mw, options); err != nil {
 		return err
 	}
-	part, err := mw.CreateFormFile("file", filename)
-
+	part, err := mw.CreateFormFile("file", f.filename)
 	if err != nil {
 		return err
 	}
@@ -68,17 +78,20 @@ func writeFileMultipart(mw *multipart.Writer, filename, model, language string, 
 	return err
 }
 
-func multipartLength(boundary, filename string, size int64, model, language string, stream bool, options compatibility.TranscriptionOptions, contract compatibility.Contract) (int64, error) {
+func (f transcriptionForm) contentLength(boundary string, size int64) (int64, error) {
 	var overhead bytes.Buffer
 	mw := multipart.NewWriter(&overhead)
 	if err := mw.SetBoundary(boundary); err != nil {
 		return 0, err
 	}
-	if err := writeFileMultipart(mw, filename, model, language, stream, options, contract, strings.NewReader("")); err != nil {
+	if err := f.write(mw, strings.NewReader("")); err != nil {
 		return 0, err
 	}
 	if err := mw.Close(); err != nil {
 		return 0, err
+	}
+	if size > math.MaxInt64-int64(overhead.Len()) {
+		return 0, &Error{Kind: "invalid_file", Message: "multipart request size exceeds supported length"}
 	}
 	return int64(overhead.Len()) + size, nil
 }

@@ -19,11 +19,13 @@ type inventoryTransaction struct {
 	joinable  bool
 }
 
-// ReserveInstances is an ordinary Go integration API, not a renderer binding.
-// Call before writing settings, defer Finish(false), then Finish(true) after the
-// durable commit. Do not also call ApplyInstances. The matching settings save
-// invoked by ManagerOptions.SaveInstances may join its manager-owned reservation
-// once; competing inventories and worker operations are rejected, never waited on.
+// ReserveInstances validates next and blocks conflicting changes while the
+// host saves settings. Defer [InventoryReservation.Finish] with false, then call
+// Finish(true) after a successful commit. The manager publishes the inventory
+// when all participants finish. Do not also call [ApplyInstances].
+//
+// A SaveInstances callback may join its manager's reservation once by passing
+// the same inventory. Competing changes return [ErrBusy] while it is reserved.
 func ReserveInstances(m *Manager, next []Instance) (*InventoryReservation, error) {
 	if m == nil {
 		return nil, ErrNotReady
@@ -72,6 +74,9 @@ func (m *Manager) reserveLocked(next []Instance, joinable bool) (*InventoryReser
 	return &InventoryReservation{manager: m, transaction: tx}, nil
 }
 
+// Finish records whether the inventory was committed and releases this
+// reservation. Only the first call for each reservation counts. If any
+// participant committed, the last participant publishes the new inventory.
 func (r *InventoryReservation) Finish(committed bool) {
 	if r == nil || r.manager == nil {
 		return

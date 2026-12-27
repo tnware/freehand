@@ -4,6 +4,9 @@ import (
 	"go.tnw.sh/freehand/modelprofile"
 )
 
+// Model describes a catalog entry and its qualified roles. ID selects the
+// model for setup. Read Installed from the instance's [Status] to check
+// whether its files passed verification during the most recent inspection.
 type Model struct {
 	Source      *ModelSource `json:"source,omitempty"`
 	ID          string       `json:"id"`
@@ -20,9 +23,10 @@ type Model struct {
 	Behavior *modelprofile.Profile `json:"behavior,omitempty"`
 }
 
-// Operation is an admitted asynchronous operation, not a request receipt.
-// Outcome is running, succeeded, cancelled, or failed. The latest result stays
-// in status until another operation is admitted; ID is unique for this process.
+// Operation records asynchronous work. ID is unique within this process.
+// Outcome is [OutcomeRunning], [OutcomeSucceeded], [OutcomeCancelled], or
+// [OutcomeFailed]. The next operation replaces this record in [Status].
+// Pass ID to [Manager.WaitOperation] to wait for this specific operation.
 type Operation struct {
 	ID      uint64 `json:"id"`
 	Kind    string `json:"kind"`
@@ -40,6 +44,10 @@ type AcquisitionProgress struct {
 	TotalBytes int64  `json:"totalBytes"`
 }
 
+// Status describes the instance at the time of observation. State describes
+// the runtime, while Operation describes the latest work. A running server
+// can remain usable after a failed catalog refresh. Use [Manager.ResolveFor]
+// to check readiness for a request. Progress is a fraction or -1 when unknown.
 type Status struct {
 	StartupProgress     *StartupProgress    `json:"startupProgress,omitempty"`
 	Acquisition         AcquisitionProgress `json:"acquisition"`

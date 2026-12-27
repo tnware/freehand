@@ -2,6 +2,7 @@ package inference
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"strings"
@@ -9,7 +10,7 @@ import (
 
 // vLLM v0.28.0 emits choices[].delta.content and per-audio-chunk finish
 // reasons, then [DONE] for the entire file. A chunk's stop is not file completion.
-func readVLLMTranscriptionSSE(reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
+func readVLLMTranscriptionSSE(ctx context.Context, reader io.Reader, key string, onDelta func(string)) (TranscriptionResult, error) {
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
 	var text strings.Builder
@@ -17,7 +18,11 @@ func readVLLMTranscriptionSSE(reader io.Reader, key string, onDelta func(string)
 	seen, finished, done := false, false, false
 	readBytes := 0
 	fail := func(message string) (TranscriptionResult, error) {
-		return TranscriptionResult{Text: text.String(), Metadata: sanitizeResponseMetadata(metadata, key)}, &Error{Kind: "response", Message: message}
+		partial := TranscriptionResult{Text: text.String(), Metadata: sanitizeResponseMetadata(metadata, key)}
+		if err := scanner.Err(); err != nil {
+			return partial, responseFailure(err, ctx, "audio file transcription", message)
+		}
+		return partial, &Error{Kind: "response", Message: message}
 	}
 	for scanner.Scan() {
 		line := scanner.Text()
