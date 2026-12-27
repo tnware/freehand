@@ -100,7 +100,7 @@ func TestCUDADriverFailureOffersCPURecovery(t *testing.T) {
 	}
 	w.wg.Wait()
 	status := w.GetStatus()
-	if status.Backend != "cpu" || status.Operation.Outcome != "failed" || status.Error != errCUDAUnavailable.Error() {
+	if status.Backend != "cpu" || status.Operation.Outcome != "failed" || status.Error != failureMessage("", errCUDAUnavailable) {
 		t.Fatalf("GPU setup did not preserve CPU selection with bounded recovery advice: %+v", status)
 	}
 }

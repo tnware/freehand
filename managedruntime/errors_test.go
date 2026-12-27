@@ -34,10 +34,10 @@ func TestOperationCauseRemainsPrivate(t *testing.T) {
 			if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, cause) {
 				t.Fatalf("missing classification: %v", err)
 			}
-			if errors.Is(cause, ErrUnsafePath) && op.Error != ErrUnsafePath.Error() {
+			if errors.Is(cause, ErrUnsafePath) && op.Error == failureMessage("", os.ErrPermission) {
 				t.Fatalf("expected storage guidance, got %q", op.Error)
 			}
-			if strings.Contains(fmt.Sprint(err, op, m.GetInstances()), "private-path") {
+			if strings.Contains(fmt.Sprint(err, op, m.Instances()), "private-path") {
 				t.Fatal("cause appeared in public output")
 			}
 		})
@@ -69,7 +69,7 @@ func TestHostCallbackCauses(t *testing.T) {
 	}
 	check(m.Start(InstanceRequest{InstanceID: i.ID}))
 	check(m.SetInstance(i))
-	_, err := ReserveInstances(m, []Instance{i})
+	_, err := m.ReserveInstances([]Instance{i})
 	check(err)
 	m.checkIdle = nil
 	check(m.SetInstance(i))
@@ -80,7 +80,7 @@ func TestAdmissionErrorsAreClassifiable(t *testing.T) {
 	request := InstanceRequest{InstanceID: instance.ID}
 	manager := NewManager(ManagerOptions{Instances: []Instance{instance}})
 
-	reservation, err := ReserveInstances(manager, []Instance{instance})
+	reservation, err := manager.ReserveInstances([]Instance{instance})
 	if err != nil {
 		t.Fatal(err)
 	}

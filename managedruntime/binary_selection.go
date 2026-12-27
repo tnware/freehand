@@ -10,6 +10,7 @@ import (
 
 // ProviderRequest admits only provider identity, never paths or launch flags.
 type ProviderRequest struct {
+	// Provider selects the engine.
 	Provider ProviderID `json:"provider"`
 }
 
@@ -17,22 +18,33 @@ type ProviderRequest struct {
 // the platform. Available also accounts for host requirements such as the
 // OS version or GPU driver.
 type BinaryOption struct {
-	Backend   string `json:"backend"`
-	Supported bool   `json:"supported"`
-	Available bool   `json:"available"`
-	Reason    string `json:"reason"`
+	// Backend is "cpu", "cuda", "metal", or "vulkan".
+	Backend string `json:"backend"`
+	// Supported means a build exists for this platform.
+	Supported bool `json:"supported"`
+	// Available means this computer can run that build.
+	Available bool `json:"available"`
+	// Reason explains the choice in display text.
+	Reason string `json:"reason"`
 }
 
 // BinaryOptions summarizes the binary choices for this host. Check Supported
 // before using RecommendedBackend. Installation checks availability again.
 type BinaryOptions struct {
-	Provider           ProviderID     `json:"provider"`
-	OS                 string         `json:"os"`
-	Architecture       string         `json:"architecture"`
-	Supported          bool           `json:"supported"`
-	RecommendedBackend string         `json:"recommendedBackend"`
-	Reason             string         `json:"reason"`
-	Options            []BinaryOption `json:"options"`
+	// Provider is the engine these choices are for.
+	Provider ProviderID `json:"provider"`
+	// OS is this computer's operating system, as in [runtime.GOOS].
+	OS string `json:"os"`
+	// Architecture is this computer's processor type, as in [runtime.GOARCH].
+	Architecture string `json:"architecture"`
+	// Supported means at least one option is available.
+	Supported bool `json:"supported"`
+	// RecommendedBackend is the suggested option.
+	RecommendedBackend string `json:"recommendedBackend"`
+	// Reason explains the recommendation, or why there is none.
+	Reason string `json:"reason"`
+	// Options lists every option, including unavailable ones.
+	Options []BinaryOption `json:"options"`
 }
 
 type gpuMetadata struct {
@@ -95,7 +107,7 @@ func (h binaryHost) option(provider ProviderID, backend string) (option BinaryOp
 // fastest. The last recommended one wins, except that CUDA beats Vulkan.
 func selectBinaryOptions(provider ProviderID, host binaryHost) (BinaryOptions, error) {
 	if _, ok := providers[provider]; !ok {
-		return BinaryOptions{}, errors.New("Choose a supported managed runtime provider.")
+		return BinaryOptions{}, errors.New("choose a supported managed runtime provider")
 	}
 	result := BinaryOptions{Provider: provider, OS: host.os, Architecture: host.arch, Options: []BinaryOption{}}
 	backends := []string{"cpu", "cuda"}
@@ -137,13 +149,13 @@ func inspectBinaryHost(ctx context.Context, launch launchProcess, graphics func(
 	return host
 }
 
-// GetBinaryOptions reports a provider's backend choices after
+// BinaryOptions reports a provider's backend choices after
 // [Manager.Initialize]. It may query GPU driver metadata. It never downloads
 // files, runs a model, or changes the installation. Use [Manager.InstallBackend]
 // to request a specific choice.
-func (m *Manager) GetBinaryOptions(request ProviderRequest) (BinaryOptions, error) {
+func (m *Manager) BinaryOptions(request ProviderRequest) (BinaryOptions, error) {
 	if _, ok := providers[request.Provider]; !ok {
-		return BinaryOptions{}, errors.New("Choose a supported managed runtime provider.")
+		return BinaryOptions{}, errors.New("choose a supported managed runtime provider")
 	}
 	m.mu.Lock()
 	if m.closed || m.ctx == nil {

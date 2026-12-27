@@ -83,7 +83,7 @@ func (a *nemoAdapter) commandProgress(ctx context.Context, runtime nemoInstallat
 	}
 	overflow := p.StdoutOverflow()
 	if overflow {
-		return nil, errors.New("Runtime metadata exceeded its limit.")
+		return nil, errors.New("runtime metadata exceeded its limit")
 	}
 	return p.Stdout(), nil
 }
@@ -142,7 +142,7 @@ func releaseClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		host := req.URL.Hostname()
 		if len(via) >= 5 || req.URL.Scheme != "https" || req.URL.User != nil || req.URL.Port() != "" || (host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
-			return errors.New("Runtime download redirected outside the official release host.")
+			return errors.New("runtime download redirected outside the official release host")
 		}
 		return nil
 	}}
@@ -217,7 +217,7 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	report := acquisitionReporter{emit: progress}
 	report.update(AcquisitionProgress{Phase: "preparing"})
 	if _, ok := modelSpecs[id]; !ok {
-		return errors.New("Choose a supported managed speech model.")
+		return errors.New("choose a supported managed speech model")
 	}
 	if err := a.clearDownloadDiagnostics(); err != nil {
 		return err
@@ -279,7 +279,7 @@ func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, r
 func (a *nemoAdapter) RemoveModel(ctx context.Context, id string) error {
 	spec, ok := modelSpecs[id]
 	if !ok {
-		return errors.New("Choose a supported managed speech model.")
+		return errors.New("choose a supported managed speech model")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -323,14 +323,14 @@ func metadataJSON(ctx context.Context, client *http.Client, url string, target a
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return errors.New("Runtime is not ready.")
+		return errors.New("runtime is not ready")
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 64<<10+1))
 	if err != nil {
 		return err
 	}
 	if len(b) > 64<<10 {
-		return errors.New("Runtime metadata exceeded its limit.")
+		return errors.New("runtime metadata exceeded its limit")
 	}
 	return json.Unmarshal(b, target)
 }
@@ -349,7 +349,7 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 		case <-ctx.Done():
 			return "", "", ctx.Err()
 		case <-p.Done():
-			return "", "", errors.New("Managed speech exited before becoming ready.")
+			return "", "", errors.New("managed speech exited before becoming ready")
 		default:
 		}
 		var ready struct{ Ready bool }
@@ -376,7 +376,7 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 					if owner {
 						select {
 						case <-p.Done():
-							return "", "", errors.New("Managed speech stopped during readiness.")
+							return "", "", errors.New("managed speech stopped during readiness")
 						case <-ctx.Done():
 							return "", "", ctx.Err()
 						default:
@@ -390,7 +390,7 @@ func (a *nemoAdapter) waitReadyModels(ctx context.Context, p processHandle, base
 		case <-ctx.Done():
 			return "", "", ctx.Err()
 		case <-p.Done():
-			return "", "", errors.New("Managed speech exited before becoming ready.")
+			return "", "", errors.New("managed speech exited before becoming ready")
 		case <-tick.C:
 		}
 	}
@@ -407,14 +407,14 @@ func nemoServes(model string, role compatibility.Role) bool {
 func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (processHandle, runtimeEndpoint, error) {
 	id, speechID := cfg.Model, cfg.SpeechModel
 	if cfg.CleanupModel != "" || (cfg.DiarizationModel != "" && !nemoServes(cfg.DiarizationModel, compatibility.Diarization)) {
-		return nil, runtimeEndpoint{}, errors.New("Choose a supported companion for the speech model.")
+		return nil, runtimeEndpoint{}, errors.New("choose a supported companion for the speech model")
 	}
 	q := qualified[id]
 	if !nemoServes(id, compatibility.Transcription) {
-		return nil, runtimeEndpoint{}, errors.New("Choose a supported managed speech model.")
+		return nil, runtimeEndpoint{}, errors.New("choose a supported managed speech model")
 	}
 	if speechID != "" && speechID != "magpie-tts" {
-		return nil, runtimeEndpoint{}, errors.New("Choose a supported managed text-to-speech model.")
+		return nil, runtimeEndpoint{}, errors.New("choose a supported managed text-to-speech model")
 	}
 	reportStartupProgress(ctx, "verifying_runtime")
 	installed, err := a.installation(ctx)

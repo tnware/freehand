@@ -106,7 +106,7 @@ func testManagedSpeakerCompanion(t *testing.T, id string) {
 	if _, err = m.ResolveFor(i, compatibility.Speech); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(strings.Join(*calls, " "), "--diar-model") != 1 || m.GetInstances()[0].Status.SelectedDiarizationModel != id {
+	if strings.Count(strings.Join(*calls, " "), "--diar-model") != 1 || m.Instances()[0].Status.SelectedDiarizationModel != id {
 		t.Fatal("unexpected launch or status")
 	}
 	changed := i
@@ -117,7 +117,7 @@ func testManagedSpeakerCompanion(t *testing.T, id string) {
 	if _, err = m.ResolveFor(i, compatibility.Transcription); err == nil {
 		t.Fatal("old selection still ready")
 	}
-	if m.GetInstances()[0].Status.State != "stopped" {
+	if m.Instances()[0].Status.State != "stopped" {
 		t.Fatal("companion selection did not stop process")
 	}
 }

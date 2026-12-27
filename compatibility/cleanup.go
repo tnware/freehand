@@ -9,9 +9,12 @@ const MaxCleanupOutputTokens = 65536
 // CleanupOptions contains only values so each job owns a coherent snapshot.
 // Disabled limits may retain a valid number locally, but send no request field.
 type CleanupOptions struct {
+	// LimitOutputTokens sends MaxOutputTokens with the request.
 	LimitOutputTokens bool `json:"limitOutputTokens"`
-	MaxOutputTokens   int  `json:"maxOutputTokens"`
-	DisableReasoning  bool `json:"disableReasoning"`
+	// MaxOutputTokens is the limit, up to [MaxCleanupOutputTokens].
+	MaxOutputTokens int `json:"maxOutputTokens"`
+	// DisableReasoning asks the server to skip the model's reasoning.
+	DisableReasoning bool `json:"disableReasoning"`
 }
 
 // ValidateCleanupOptions checks chat generation controls against a server profile.

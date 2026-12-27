@@ -23,7 +23,7 @@ func nemoModelIdentities(models []nemoLoadedModel, speech, diarization bool) (st
 	if diarization {
 		want++
 	}
-	invalid := errors.New("Managed speech returned an unexpected model identity.")
+	invalid := errors.New("managed speech returned an unexpected model identity")
 	if len(models) != want {
 		return "", "", invalid
 	}

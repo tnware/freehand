@@ -14,7 +14,7 @@ import (
 	"go.tnw.sh/freehand/pcm"
 )
 
-var errWarmup = errors.New("GPU warm-up failed. Try starting the runtime again or select CPU.")
+var errWarmup = errors.New("GPU warm-up failed; try starting the runtime again or select CPU")
 
 // warmWhisper is startup work, never a health probe. The pinned b5907
 // /inference handler executes audio but has no startup warm-up operation.

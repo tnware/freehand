@@ -11,9 +11,12 @@ import (
 
 // ModelMetadata contains bounded advertised facts, never inferred model behavior.
 type ModelMetadata struct {
-	ID         string `json:"id"`
+	// ID is the name to use in requests.
+	ID string `json:"id"`
+	// Capability is the task the server lists for the model, or empty.
 	Capability string `json:"capability"`
-	Device     string `json:"device"`
+	// Device is the hardware the server says it runs on, or empty.
+	Device string `json:"device"`
 }
 
 // TestProfileMetadata checks metadata for the selected backend. For NeMo,

@@ -30,22 +30,35 @@ const (
 // Voice describes an advertised speaker. Use ID in [SpeechRequest.Voice].
 // Name defaults to ID and Language may be empty.
 type Voice struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
+	// ID is the value to send in a speech request.
+	ID string `json:"id"`
+	// Name is the display name.
+	Name string `json:"name"`
+	// Language is the language the server lists for the voice, or empty.
 	Language string `json:"language"`
 }
 
 // VoicesResult reports voice discovery for one backend. An empty ErrorKind
-// indicates success. Truncated means additional voices exceeded the limit.
+// indicates success. Otherwise it is "unsupported", "model_not_listed", or one
+// of the values in [MetadataResult]. Truncated means additional voices
+// exceeded the limit.
+//
 // Languages contains supported locales advertised by a NeMo speech model.
 type VoicesResult struct {
-	Languages           []string   `json:"languages,omitempty"`
-	Voices              []Voice    `json:"voices"`
-	Scope               VoiceScope `json:"scope"`
-	ErrorKind           string     `json:"errorKind"`
-	HTTPStatus          int        `json:"httpStatus"`
-	LatencyMilliseconds int64      `json:"latencyMilliseconds"`
-	Truncated           bool       `json:"truncated"`
+	// Languages is the languages a NeMo speech model lists.
+	Languages []string `json:"languages,omitempty"`
+	// Voices is the distinct voices, up to [MaxDiscoveredVoices].
+	Voices []Voice `json:"voices"`
+	// Scope says whether the voices belong to the model or the server.
+	Scope VoiceScope `json:"scope"`
+	// ErrorKind is the failure category, or empty on success.
+	ErrorKind string `json:"errorKind"`
+	// HTTPStatus is the last response status, or zero without a response.
+	HTTPStatus int `json:"httpStatus"`
+	// LatencyMilliseconds is how long the lookup took.
+	LatencyMilliseconds int64 `json:"latencyMilliseconds"`
+	// Truncated is true when the server listed more voices than the limit.
+	Truncated bool `json:"truncated"`
 }
 
 // ListVoices reads voice metadata without loading or invoking a model.

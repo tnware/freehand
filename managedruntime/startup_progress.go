@@ -8,8 +8,11 @@ import (
 // StartupProgress describes the current step within a launch. StartedAt is
 // the time this step began in Unix milliseconds.
 type StartupProgress struct {
-	Phase     string `json:"phase"`
-	StartedAt int64  `json:"startedAt"`
+	// Phase is "verifying_runtime", "verifying_model", "launching",
+	// "waiting_ready", "warming_up", or "loading_warming".
+	Phase string `json:"phase"`
+	// StartedAt is when this step began.
+	StartedAt int64 `json:"startedAt"`
 }
 type startupObserverKey struct{}
 type runtimeProcessKey struct{}

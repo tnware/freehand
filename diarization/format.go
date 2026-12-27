@@ -93,7 +93,9 @@ const (
 // Timestamps adds known start times to [Combined]. Unknown times never
 // default to zero.
 type FormatOptions struct {
-	View       string
+	// View selects the layout.
+	View string
+	// Timestamps adds start times to [Combined].
 	Timestamps bool
 }
 

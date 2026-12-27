@@ -27,13 +27,13 @@ type ManagerOptions struct {
 	// stable across host settings saves and library upgrades.
 	Instances []Instance
 	// SaveInstances persists inventory edits. It may join a matching reservation
-	// through ReserveInstances when the host saves related settings atomically.
+	// through [Manager.ReserveInstances] when the host saves related settings atomically.
 	// A nil callback leaves persistence entirely with the host.
 	SaveInstances func([]Instance) error
 	// Changed receives bounded status snapshots, never process output. Calls may
 	// overlap across instances and must return promptly. Synchronize shared
 	// state and dispatch UI updates to the host's event loop. It is safe to
-	// read snapshots with [Manager.GetInstances] here. Publication is serialized
+	// read snapshots with [Manager.Instances] here. Publication is serialized
 	// per instance, so schedule waits, mutations, and Close after returning
 	// to avoid deadlocks or timeouts.
 	Changed func(InstanceStatus)
@@ -54,43 +54,62 @@ type ManagerOptions struct {
 // the running server.
 // They can differ from the catalog IDs in Instance.
 type InstanceStatus struct {
-	Instance           Instance `json:"instance"`
-	Status             Status   `json:"status"`
-	ActiveModel        string   `json:"activeModel"`
-	ActiveSpeechModel  string   `json:"activeSpeechModel,omitempty"`
-	ActiveCleanupModel string   `json:"activeCleanupModel,omitempty"`
+	// Instance is the saved selection.
+	Instance Instance `json:"instance"`
+	// Status is the current state.
+	Status Status `json:"status"`
+	// ActiveModel is the running server's name for the main model, or empty.
+	ActiveModel string `json:"activeModel"`
+	// ActiveSpeechModel is the running server's name for the synthesis model, or
+	// empty.
+	ActiveSpeechModel string `json:"activeSpeechModel,omitempty"`
+	// ActiveCleanupModel is the running server's name for the cleanup model, or
+	// empty.
+	ActiveCleanupModel string `json:"activeCleanupModel,omitempty"`
 }
 
 // InstanceRequest identifies one configured runtime by its stable instance ID.
 type InstanceRequest struct {
+	// InstanceID selects the instance.
 	InstanceID string `json:"instanceID"`
 }
 
 // BackendRequest selects a binary for [Manager.InstallBackend]. Choose an
-// available Backend from [Manager.GetBinaryOptions] for the instance's provider.
+// available Backend from [Manager.BinaryOptions] for the instance's provider.
 type BackendRequest struct {
+	// InstanceID selects the instance.
 	InstanceID string `json:"instanceID"`
-	Backend    string `json:"backend"`
+	// Backend is "cpu", "cuda", "metal", or "vulkan".
+	Backend string `json:"backend"`
 }
 
 // ModelRequest identifies a model to download or remove. Model is a catalog
 // ID from [ProviderDescriptor], even when the server uses another name.
 type ModelRequest struct {
+	// InstanceID selects the instance.
 	InstanceID string `json:"instanceID"`
-	Model      string `json:"model"`
+	// Model is the catalog ID.
+	Model string `json:"model"`
 }
 
 // ResolvedEndpoint describes a running server for one role. Send Model to
 // BaseURL using Contract. CatalogModel identifies the corresponding inventory
 // entry. A change in Generation invalidates previously resolved settings.
 type ResolvedEndpoint struct {
-	InstanceID   string     `json:"instanceID"`
-	Provider     ProviderID `json:"provider"`
-	CatalogModel string     `json:"catalogModel"`
-	Generation   uint64     `json:"generation"`
-	BaseURL      string     `json:"baseURL"`
-	Model        string     `json:"model"`
-	Contract     Contract   `json:"contract"`
+	// InstanceID is the instance that owns the server.
+	InstanceID string `json:"instanceID"`
+	// Provider is the engine that runs it.
+	Provider ProviderID `json:"provider"`
+	// CatalogModel is the catalog ID of the model for this role.
+	CatalogModel string `json:"catalogModel"`
+	// Generation changes whenever the server or its settings change.
+	Generation uint64 `json:"generation"`
+	// BaseURL is the address for request routes.
+	BaseURL string `json:"baseURL"`
+	// Model is the name to send in requests.
+	Model string `json:"model"`
+	// Contract holds the profiles to send in requests.
+	Contract Contract `json:"contract"`
 }
 
 // Manager owns the configured instances and their child processes. Construct
@@ -163,9 +182,9 @@ func (m *Manager) newWorker(i Instance) *worker {
 	return w
 }
 
-// GetProviders returns the built-in catalog sorted by provider ID. It includes
+// Providers returns the built-in catalog sorted by provider ID. It includes
 // unsupported providers and can be called before [Manager.Initialize].
-func (m *Manager) GetProviders() []ProviderDescriptor {
+func (m *Manager) Providers() []ProviderDescriptor {
 	ids := make([]ProviderID, 0, len(providers))
 	for id := range providers {
 		ids = append(ids, id)
@@ -184,9 +203,9 @@ func instanceSnapshot(i Instance, w *worker) InstanceStatus {
 	return InstanceStatus{Instance: i, Status: w.snapshotLocked(), ActiveModel: w.endpoint.Model, ActiveSpeechModel: w.endpoint.SpeechModel, ActiveCleanupModel: w.endpoint.CleanupModel}
 }
 
-// GetInstances returns detached snapshots in inventory order. It reads the
+// Instances returns detached snapshots in inventory order. It reads the
 // last observed state without rescanning files or waiting for pending work.
-func (m *Manager) GetInstances() []InstanceStatus {
+func (m *Manager) Instances() []InstanceStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]InstanceStatus, 0, len(m.instances))

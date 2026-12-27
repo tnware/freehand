@@ -9,27 +9,37 @@ import (
 // OutputRequest selects a runtime's private output. Set After to zero for the
 // first read, then use Next from the previous [OutputSnapshot].
 type OutputRequest struct {
+	// InstanceID selects the instance.
 	InstanceID string `json:"instanceID"`
-	After      uint64 `json:"after"`
+	// After is the position to read from.
+	After uint64 `json:"after"`
 }
 
 // OutputChunk contains display text from stdout or stderr. Timestamp is in
 // Unix milliseconds. A chunk may contain a partial line or several lines.
 type OutputChunk struct {
-	Sequence  uint64 `json:"sequence"`
-	Timestamp int64  `json:"timestamp"`
-	Stream    string `json:"stream"`
-	Text      string `json:"text"`
+	// Sequence increases with every chunk from an instance.
+	Sequence uint64 `json:"sequence"`
+	// Timestamp is when the text arrived.
+	Timestamp int64 `json:"timestamp"`
+	// Stream is "stdout" or "stderr".
+	Stream string `json:"stream"`
+	// Text is the output with terminal control codes removed.
+	Text string `json:"text"`
 }
 
 // OutputSnapshot holds the retained output after the requested cursor.
 // When Truncated is true, discard previously displayed text before appending
 // Chunks. Treat Next as an opaque cursor scoped to the instance.
 type OutputSnapshot struct {
-	Enabled   bool          `json:"enabled"`
-	Chunks    []OutputChunk `json:"chunks"`
-	Next      uint64        `json:"next"`
-	Truncated bool          `json:"truncated"`
+	// Enabled means the host has allowed reads.
+	Enabled bool `json:"enabled"`
+	// Chunks is the new output, oldest first.
+	Chunks []OutputChunk `json:"chunks"`
+	// Next is the position for the next read.
+	Next uint64 `json:"next"`
+	// Truncated means earlier output is no longer available.
+	Truncated bool `json:"truncated"`
 }
 type processOutput struct {
 	enabled bool
@@ -61,7 +71,7 @@ func (m *Manager) outputAccess(id string, f func(*worker)) error {
 	}
 	w := m.workers[id]
 	if w == nil {
-		return errors.New("Choose an existing managed runtime instance.")
+		return errors.New("choose an existing managed runtime instance")
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

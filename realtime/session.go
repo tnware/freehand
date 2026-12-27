@@ -28,7 +28,8 @@ type Update struct {
 	// finals that cannot be identified across retransmissions. Neither
 	// field is set on provisional updates or vLLM and llama.cpp previews.
 	Finalized bool
-	EventID   string
+	// EventID identifies the completed turn when the server supplies one.
+	EventID string
 	// Final is the cumulative text of completed turns.
 	Final string
 	// Partial is the provisional text following Final.
@@ -41,6 +42,7 @@ type Update struct {
 // Result contains the complete transcript when Err is nil. A successful
 // recording of silence can have empty Text. Discard the text on error.
 type Result struct {
+	// Text is the complete transcript.
 	Text string
 	// Language is the language code parsed from Qwen output, "multilingual"
 	// for mixed output, or empty when no recognized header was present.
@@ -50,7 +52,8 @@ type Result struct {
 	Languages []string
 	// AudioMilliseconds is the duration of audio sent, including final padding.
 	AudioMilliseconds int64
-	Err               error
+	// Err is nil on success. Otherwise it is an [Error] or [ErrAudioOverflow].
+	Err error
 }
 
 // Session owns the connection and audio queue for one recording. Obtain a
@@ -59,7 +62,7 @@ type Session struct {
 	committed    atomic.Bool
 	conn         *websocket.Conn
 	ctx          context.Context
-	cancel       context.CancelFunc
+	cancel       context.CancelCauseFunc
 	pipe         *pcm.FramePipe
 	failed       chan struct{}
 	done         chan struct{}
@@ -97,7 +100,7 @@ func (s *Session) Done() <-chan struct{} { return s.done }
 func (s *Session) Failed() <-chan struct{} { return s.failed }
 
 // AbortBeforeCapture cancels and joins a session whose producer never started.
-func (s *Session) AbortBeforeCapture() { s.cancel(); s.pipe.Close(); <-s.done }
+func (s *Session) AbortBeforeCapture() { s.cancel(nil); s.pipe.Close(); <-s.done }
 
 // Wait returns the final result after the caller closes the input and the
 // session finishes. It blocks until then, even after cancellation.
@@ -112,16 +115,23 @@ func (s *Session) writeAudio(ctx context.Context, frame []byte) error {
 
 func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	defer close(s.done)
-	defer s.cancel()
+	defer s.cancel(nil)
 	defer s.conn.CloseNow()
 	readDone := make(chan Result, 1)
-	fail := sync.OnceFunc(func() {
-		if onFailure != nil {
-			onFailure()
-		}
-		close(s.failed)
-		s.cancel()
-	})
+	// The first failure is the cause. Stopping the session makes the other
+	// direction fail too, and that must not replace it.
+	var failOnce sync.Once
+	var cause error
+	fail := func(err error) {
+		failOnce.Do(func() {
+			cause = err
+			if onFailure != nil {
+				onFailure()
+			}
+			close(s.failed)
+			s.cancel(nil)
+		})
+	}
 	// Retain the request credential only in the response reader, so reflected
 	// credentials cannot become captions, deliverable text, or history.
 	go func(key string) {
@@ -135,25 +145,25 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 			result = s.readNeMo(credentialGuard(key), publish)
 		}
 		if result.Err != nil {
-			fail()
+			fail(result.Err)
 		}
 		readDone <- result
 	}(key)
 	key = ""
 	bytes := int64(0)
-	var writeErr error
+	stopped := false
 	// Always drain after cancellation until the native producer closes. This
 	// releases pooled audio and prevents a full pipe blocking capture shutdown.
 	for frame := range s.pipe.Frames() {
-		if s.pipe.Exhausted() && writeErr == nil {
-			writeErr = ErrAudioOverflow
-			fail()
+		if s.pipe.Exhausted() && !stopped {
+			stopped = true
+			fail(ErrAudioOverflow)
 		}
-		if s.ctx.Err() == nil && writeErr == nil {
+		if s.ctx.Err() == nil && !stopped {
 			writeCtx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
 			if err := s.writeAudio(writeCtx, frame); err != nil {
-				writeErr = errors.New("realtime audio could not be sent")
-				fail()
+				stopped = true
+				fail(connectionFailure(writeCtx, err, "realtime audio could not be sent"))
 			} else {
 				bytes += int64(len(frame))
 			}
@@ -163,27 +173,31 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	}
 	// Exhaustion can race the last write. The producer has stopped at this point.
 	if s.pipe.Exhausted() {
-		writeErr = ErrAudioOverflow
-		fail()
+		stopped = true
+		fail(ErrAudioOverflow)
 	}
-	timer := time.AfterFunc(finalizeTimeout, s.cancel)
+	timer := time.AfterFunc(finalizeTimeout, func() { s.cancel(context.DeadlineExceeded) })
 	defer timer.Stop()
-	if s.ctx.Err() == nil && writeErr == nil {
+	if s.ctx.Err() == nil && !stopped {
 		s.committed.Store(true)
 		commit := []byte(`{"type":"input_audio_buffer.commit"}`)
 		if s.backend == compatibility.VLLM || s.backend == compatibility.LlamaCPP {
 			commit = []byte(`{"type":"input_audio_buffer.commit","final":true}`)
 		}
 		if err := s.conn.Write(s.ctx, websocket.MessageText, commit); err != nil {
-			writeErr = errors.New("realtime completion could not be requested")
-			fail()
+			fail(connectionFailure(s.ctx, err, "realtime completion could not be requested"))
 		}
 	}
 	s.result = <-readDone
-	// A rejected response cancels an in-flight writer. Preserve that security
-	// classification instead of replacing it with the consequential send error.
-	if _, reflected := errors.AsType[credentialReflectionError](s.result.Err); writeErr != nil && !reflected {
-		s.result = Result{Err: writeErr}
+	// Never hide a rejected credential behind another failure. Overflow comes
+	// next because the caller's audio is incomplete whatever else happened.
+	reflected, _ := errors.AsType[*Error](s.result.Err)
+	switch {
+	case reflected != nil && reflected.Kind == "credential_reflection":
+	case s.pipe.Exhausted():
+		s.result = Result{Err: ErrAudioOverflow}
+	case cause != nil:
+		s.result = Result{Err: cause}
 	}
 	s.result.AudioMilliseconds = bytes * 1000 / (pcm.SampleRate * 2)
 }

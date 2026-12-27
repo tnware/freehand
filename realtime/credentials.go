@@ -11,17 +11,9 @@ func (key credentialGuard) check(values ...string) error {
 	if key != "" {
 		for _, value := range values {
 			if strings.Contains(value, string(key)) {
-				return credentialReflectionError{}
+				return &Error{Kind: "credential_reflection", Message: "realtime transcription response rejected"}
 			}
 		}
 	}
 	return nil
 }
-
-type credentialReflectionError struct{}
-
-func (credentialReflectionError) Error() string {
-	return "realtime transcription response rejected"
-}
-
-func (credentialReflectionError) DiagnosticKind() string { return "credential_reflection" }

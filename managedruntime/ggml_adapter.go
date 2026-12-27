@@ -131,7 +131,7 @@ func modelClient() *http.Client {
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		h := req.URL.Hostname()
 		if len(via) >= 5 || req.URL.Scheme != "https" || req.URL.User != nil || req.URL.Port() != "" || (h != "huggingface.co" && h != "cdn-lfs.huggingface.co" && h != "cdn-lfs-us-1.huggingface.co" && h != "cas-bridge.xethub.hf.co" && h != "us.aws.cdn.hf.co") {
-			return errors.New("Model download redirected outside the official model hosts.")
+			return errors.New("model download redirected outside the official model hosts")
 		}
 		req.Header.Del("Authorization")
 		req.Header.Del("Cookie")
@@ -142,7 +142,7 @@ func modelClient() *http.Client {
 func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(AcquisitionProgress)) error {
 	files := a.recipe.files(id)
 	if len(files) == 0 {
-		return errors.New("Choose a qualified runtime model.")
+		return errors.New("choose a qualified runtime model")
 	}
 	installed, err := a.installation(ctx)
 	if err != nil {
@@ -162,7 +162,7 @@ func (a *ggmlAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 func (a *ggmlAdapter) RemoveModel(ctx context.Context, id string) error {
 	files := a.recipe.files(id)
 	if len(files) == 0 {
-		return errors.New("Choose a qualified runtime model.")
+		return errors.New("choose a qualified runtime model")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -237,7 +237,7 @@ func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base strin
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-p.Done():
-			return errors.New("Managed runtime exited before becoming ready.")
+			return errors.New("managed runtime exited before becoming ready")
 		default:
 		}
 		owner, err := a.listenerOwner(port, p.PID())
@@ -264,7 +264,7 @@ func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base strin
 				if owner {
 					select {
 					case <-p.Done():
-						return errors.New("Managed runtime stopped during readiness.")
+						return errors.New("managed runtime stopped during readiness")
 					case <-ctx.Done():
 						return ctx.Err()
 					default:
@@ -277,7 +277,7 @@ func (a *ggmlAdapter) waitReady(ctx context.Context, p processHandle, base strin
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-p.Done():
-			return errors.New("Managed runtime exited before becoming ready.")
+			return errors.New("managed runtime exited before becoming ready")
 		case <-tick.C:
 		}
 	}
@@ -294,7 +294,7 @@ func (a *ggmlAdapter) StartModels(ctx context.Context, id, cleanup string) (proc
 	}
 	for _, id := range ids {
 		if len(a.recipe.files(id)) == 0 {
-			return nil, runtimeEndpoint{}, errors.New("Choose a qualified runtime model.")
+			return nil, runtimeEndpoint{}, errors.New("choose a qualified runtime model")
 		}
 	}
 	if !a.recipe.descriptor().Supported {

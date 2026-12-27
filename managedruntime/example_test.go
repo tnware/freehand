@@ -33,7 +33,7 @@ func ExampleQualify() {
 }
 
 // A settings editor can stage changes without starting any processes.
-func ExampleReserveInstances() {
+func ExampleManager_ReserveInstances() {
 	saved := []managedruntime.Instance{{
 		ID:       "voice",
 		Name:     "Local speech",
@@ -45,19 +45,19 @@ func ExampleReserveInstances() {
 
 	edited := saved[0]
 	edited.Model = "parakeet-tdt"
-	reservation, err := managedruntime.ReserveInstances(manager, []managedruntime.Instance{edited})
+	reservation, err := manager.ReserveInstances([]managedruntime.Instance{edited})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	defer reservation.Finish(false)
-	fmt.Println(manager.GetInstances()[0].Instance.Model)
+	fmt.Println(manager.Instances()[0].Instance.Model)
 
 	// This example stores settings in memory. A durable store would commit
 	// here and return on failure, letting the deferred call abort the change.
 	saved[0] = edited
 	reservation.Finish(true)
-	fmt.Println(manager.GetInstances()[0].Instance.Model)
+	fmt.Println(manager.Instances()[0].Instance.Model)
 	// Output:
 	// nemotron-3.5
 	// parakeet-tdt

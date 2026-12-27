@@ -84,6 +84,6 @@ func waitWorkers(workers []*worker, timeout time.Duration) error {
 	case <-done:
 		return nil
 	case <-time.After(timeout):
-		return errors.New("Managed runtime shutdown exceeded its deadline.")
+		return errors.New("managed runtime shutdown exceeded its deadline")
 	}
 }

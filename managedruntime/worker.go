@@ -183,7 +183,7 @@ func (s *worker) admitLocked() error {
 		return ErrUnsupported
 	}
 	if s.closed {
-		return errors.New("Managed speech is shutting down.")
+		return errors.New("managed speech is shutting down")
 	}
 	if s.busy {
 		return ErrBusy
@@ -194,7 +194,7 @@ func (s *worker) admitLocked() error {
 func (s *worker) idle() error {
 	if s.checkIdle != nil {
 		if err := s.checkIdle(); err != nil {
-			return &hostError{"Finish active speech work before changing the managed runtime.", err}
+			return &hostError{"finish active speech work before changing the managed runtime", err}
 		}
 	}
 	return nil

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var ErrUnsafePath = errors.New("Managed speech storage is unsafe. Choose an ordinary local directory without links.")
+var ErrUnsafePath = errors.New("managed speech storage is unsafe; choose an ordinary local directory without links")
 
 // The pinned CUDA release uses Windows separators; CPU uses ZIP separators.
 // Normalize separators only, never clean away traversal or empty components.

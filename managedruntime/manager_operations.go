@@ -24,7 +24,7 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 	w := m.workers[id]
 	if w == nil {
 		m.mu.Unlock()
-		return errors.New("Choose an existing managed runtime instance.")
+		return errors.New("choose an existing managed runtime instance")
 	}
 	if m.admitting[id] {
 		m.mu.Unlock()
@@ -52,10 +52,10 @@ func (m *Manager) Install(r InstanceRequest) error {
 }
 
 // InstallBackend asynchronously installs or switches the binary for a stopped
-// instance. See [Manager.GetBinaryOptions] for host requirements.
+// instance. See [Manager.BinaryOptions] for host requirements.
 func (m *Manager) InstallBackend(r BackendRequest) error {
 	if !knownBackend(r.Backend) {
-		return errors.New("Choose a supported runtime binary.")
+		return errors.New("choose a supported runtime binary")
 	}
 	return m.install(r.InstanceID, func(w *worker) error { return w.InstallBackend(r.Backend) })
 }
@@ -66,13 +66,13 @@ func (m *Manager) install(id string, install func(*worker) error) error {
 		for _, other := range m.workers {
 			if other != w && other.providerProcess == w.providerProcess {
 				m.mu.Unlock()
-				return errors.New("Resolve duplicate runtime installations before installing this provider. Existing installations and saved selections have been preserved.")
+				return errors.New("resolve duplicate runtime installations before installing this provider; existing installations and saved selections have been preserved")
 			}
 		}
 		for _, other := range m.retired {
 			if other.providerProcess == w.providerProcess {
 				m.mu.Unlock()
-				return errors.New("Wait for the previous runtime installation to finish stopping.")
+				return errors.New("wait for the previous runtime installation to finish stopping")
 			}
 		}
 		m.mu.Unlock()

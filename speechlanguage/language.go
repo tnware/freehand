@@ -22,7 +22,9 @@ const Automatic = "auto"
 
 // Option pairs a request code with a display label.
 type Option struct {
-	Code  string `json:"code"`
+	// Code is the value to send in a request.
+	Code string `json:"code"`
+	// Label is the English name.
 	Label string `json:"label"`
 }
 

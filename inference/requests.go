@@ -46,6 +46,7 @@ func (e Endpoint) snapshot() (Endpoint, error) {
 // select the generic server and model contracts. Model is required unless the
 // selected server contract uses an already loaded model.
 type TranscriptionRequest struct {
+	// Endpoint is the server to contact.
 	Endpoint Endpoint
 	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
@@ -70,6 +71,7 @@ type TranscriptionRequest struct {
 // the reader. If Read can block, arrange to unblock it on cancellation because
 // a context alone cannot interrupt an arbitrary [io.Reader].
 type FileTranscriptionRequest struct {
+	// Endpoint is the server to contact.
 	Endpoint Endpoint
 	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
@@ -103,39 +105,57 @@ type FileTranscriptionRequest struct {
 // ChatRequest carries an explicit chat instruction and input. Callers choose
 // whether to run cleanup and retain the original text on failure.
 type ChatRequest struct {
-	Endpoint             Endpoint
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	ModelProfile         modelprofile.ID
-	Options              compatibility.CleanupOptions
-	Model                string
-	SystemPrompt         string
-	UserPrompt           string
+	// ModelProfile selects the rules for the model's behavior.
+	ModelProfile modelprofile.ID
+	// Options holds optional controls. The profiles decide which are allowed.
+	Options compatibility.CleanupOptions
+	// Model is the name the server knows the model by.
+	Model string
+	// SystemPrompt is the instruction for the model.
+	SystemPrompt string
+	// UserPrompt is the text to work on.
+	UserPrompt string
 }
 
 // MetadataRequest selects a model inventory or health check. Leave HealthPath
 // empty to check whether Model appears in the inventory. A nonempty HealthPath
 // selects a health check relative to the endpoint's API prefix.
 type MetadataRequest struct {
-	Endpoint   Endpoint
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// HealthPath is a health route such as "/health", or empty to list models.
 	HealthPath string
-	Model      string
+	// Model is the name to look for in the model list.
+	Model string
 }
 
 // ProfileMetadataRequest adds backend and role selection to a metadata check.
 // For NeMo, leave Role empty to include models across all advertised tasks.
 type ProfileMetadataRequest struct {
-	Endpoint             Endpoint
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	Role                 compatibility.Role
-	HealthPath           string
-	Model                string
+	// Role limits a NeMo model list to one task.
+	Role compatibility.Role
+	// HealthPath is a health route such as "/health", or empty to list models.
+	HealthPath string
+	// Model is the name to look for in the model list.
+	Model string
 }
 
 // VoicesRequest selects a speech backend for voice discovery. Supply Model
 // for a model-specific lookup on NeMo or Speaches. Check [VoicesResult.Scope]
 // before associating the returned voices with a model.
 type VoicesRequest struct {
-	Endpoint             Endpoint
+	// Endpoint is the server to contact.
+	Endpoint Endpoint
+	// CompatibilityProfile selects the server's protocol.
 	CompatibilityProfile compatibility.ID
-	Model                string
+	// Model is the name the server knows the model by.
+	Model string
 }

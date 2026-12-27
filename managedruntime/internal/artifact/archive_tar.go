@@ -97,7 +97,7 @@ func tarManifest(ctx context.Context, filename string) ([]tarEntry, error) {
 				return ErrIntegrity
 			}
 			return nil
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			hash := sha256.New()
 			n, err := io.Copy(hash, ContextReader{ctx, r})
 			if err != nil {
@@ -176,7 +176,7 @@ func extractTarArchive(ctx context.Context, filename, dest string) error {
 		return closeErr
 	}
 	err = walkTar(ctx, filename, func(h *tar.Header, r io.Reader) error {
-		if h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeRegA {
+		if h.Typeflag != tar.TypeReg {
 			return nil
 		}
 		return write(byName[h.Name], r)

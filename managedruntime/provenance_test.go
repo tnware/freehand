@@ -40,15 +40,15 @@ func TestModelSourceMatchesRealDirectRequest(t *testing.T) {
 
 func TestSourceDescriptorsAreIndependentSnapshots(t *testing.T) {
 	manager := &Manager{}
-	before, err := json.Marshal(manager.GetProviders())
+	before, err := json.Marshal(manager.Providers())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, descriptor := range manager.GetProviders() {
+	for _, descriptor := range manager.Providers() {
 		descriptor.Source.Artifacts[0].URL = "modified"
 		descriptor.Models[0].Source.Repository = "modified"
 	}
-	after, err := json.Marshal(manager.GetProviders())
+	after, err := json.Marshal(manager.Providers())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSourceDescriptorsAreIndependentSnapshots(t *testing.T) {
 }
 
 func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
-	for _, d := range (&Manager{}).GetProviders() {
+	for _, d := range (&Manager{}).Providers() {
 		for _, m := range d.Models {
 			t.Run(string(d.ID)+"/"+m.ID, func(t *testing.T) {
 				wire, err := json.Marshal(m)
@@ -132,7 +132,7 @@ func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
 
 // Exercise the actual renderer boundary without starting a manager or adapter.
 func TestProviderRuntimeSourceProjectsPinnedArchives(t *testing.T) {
-	descriptors := (&Manager{}).GetProviders()
+	descriptors := (&Manager{}).Providers()
 	for _, d := range descriptors {
 		t.Run(string(d.ID), func(t *testing.T) {
 			wire, err := json.Marshal(d)

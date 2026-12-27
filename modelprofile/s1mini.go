@@ -10,7 +10,14 @@ import (
 const S1MiniSystemInstruction = "You are a text normalizer for speech-to-text transcripts. The input begins with a control line specifying the styling, structure, and context settings; clean the transcript to match those settings and output only the cleaned text."
 
 // S1MiniOptions contains the exact trained control vocabulary.
-type S1MiniOptions struct{ Styling, Structure, Context string }
+type S1MiniOptions struct {
+	// Styling is one of [S1MiniStylingValues].
+	Styling string
+	// Structure is one of [S1MiniStructureValues].
+	Structure string
+	// Context is one of [S1MiniContextValues].
+	Context string
+}
 
 // S1MiniStylingValues lists the accepted levels of formality.
 func S1MiniStylingValues() []string {

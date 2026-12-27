@@ -98,7 +98,7 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 	r := ModelRequest{InstanceID: i.ID, Model: i.Model}
 	sourceErr = fmt.Errorf("private source: %w", context.Canceled)
 	err := join(m.DownloadModel(r))
-	op := m.GetInstances()[0].Status.Operation
+	op := m.Instances()[0].Status.Operation
 	if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, context.Canceled) ||
 		op.Outcome != OutcomeFailed || op.Error == "" || strings.Contains(op.Error, "private source") {
 		t.Fatalf("source cancellation lost its failure: %+v %v", op, err)
@@ -116,7 +116,7 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if calls != 4 || closed != 3 || !m.GetInstances()[0].Status.Models[0].Installed {
+	if calls != 4 || closed != 3 || !m.Instances()[0].Status.Models[0].Installed {
 		t.Fatalf("calls=%d closed=%d", calls, closed)
 	}
 }

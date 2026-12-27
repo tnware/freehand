@@ -12,7 +12,7 @@
 //		os.Exit(code)
 //	}
 //
-// Create a [Manager] with [NewManager]. Use [Manager.GetProviders] to browse
+// Create a [Manager] with [NewManager]. Use [Manager.Providers] to browse
 // the built-in catalog without downloading or running models. Pass the host's
 // lifetime context to [Manager.Initialize] and always call [Manager.Close]
 // during shutdown. Close cancels all owned processes and waits up to eight
@@ -36,7 +36,7 @@
 //
 // A nil error from an asynchronous method means the manager accepted the work.
 // Use [Manager.WaitOperation] for the result or observe the latest [Operation]
-// via [Manager.GetInstances] or the Changed callback in [ManagerOptions].
+// via [Manager.Instances] or the Changed callback in [ManagerOptions].
 // Status callbacks must return promptly. Schedule waits, mutations, and shutdown
 // outside the callback.
 //
@@ -67,7 +67,7 @@
 // service's credentials or headers to a local server. Resolve again for each
 // new request.
 //
-// The host owns settings persistence. Use [ReserveInstances] for inventory
+// The host owns settings persistence. Use [Manager.ReserveInstances] for inventory
 // changes that participate in a larger transaction and finish the reservation
 // on every path. Process output stays in bounded memory, requires explicit
 // access, and may contain sensitive data.

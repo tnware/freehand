@@ -116,7 +116,7 @@ func llamaModelsReady(ctx context.Context, client *http.Client, base string, ids
 			continue
 		}
 		if model.Status.Failed {
-			return false, errors.New("llama.cpp could not load a selected model. Close other apps that use the graphics card, or choose a smaller model.")
+			return false, errors.New("llama.cpp could not load a selected model; close other apps that use the graphics card or choose a smaller one")
 		}
 		ready = ready && model.Status.Value == "loaded"
 	}

@@ -6,9 +6,9 @@ import (
 )
 
 // ApplyInstances replaces the inventory without calling SaveInstances.
-// Use [ReserveInstances] before committing a durable settings transaction.
-func ApplyInstances(m *Manager, instances []Instance) error {
-	r, err := ReserveInstances(m, instances)
+// Use [Manager.ReserveInstances] before committing a durable settings transaction.
+func (m *Manager) ApplyInstances(instances []Instance) error {
+	r, err := m.ReserveInstances(instances)
 	if err != nil {
 		return err
 	}
@@ -81,11 +81,11 @@ func (m *Manager) validateUpdateLocked(next []Instance) error {
 		if m.workers[i.ID] == nil {
 			for _, old := range m.instances {
 				if old.Provider == i.Provider {
-					return errors.New("This runtime provider is already configured. Use its existing installation.")
+					return errors.New("this runtime provider is already configured; use its existing installation")
 				}
 			}
 			if _, exists := seenProviders[i.Provider]; exists {
-				return errors.New("Only one instance per runtime provider may be configured.")
+				return errors.New("only one instance per runtime provider may be configured")
 			}
 		}
 		seenProviders[i.Provider] = i.ID
@@ -99,15 +99,15 @@ func (m *Manager) validateUpdateLocked(next []Instance) error {
 		}
 	}
 	if owners > MaxInstances {
-		return errors.New("Wait for deleted runtime instances to finish stopping before adding more.")
+		return errors.New("wait for deleted runtime instances to finish stopping before adding more")
 	}
 	for _, i := range next {
 		if m.retired[i.ID] != nil {
-			return errors.New("Wait for the deleted runtime instance to finish stopping before reusing its ID.")
+			return errors.New("wait for the deleted runtime instance to finish stopping before reusing its ID")
 		}
 		for _, old := range m.instances {
 			if old.ID == i.ID && old.Provider != i.Provider {
-				return errors.New("Use a new instance ID for a different runtime provider.")
+				return errors.New("use a new instance ID for a different runtime provider")
 			}
 		}
 	}
@@ -171,7 +171,7 @@ func (m *Manager) change(update func([]Instance) ([]Instance, error)) error {
 	if m.checkIdle != nil {
 		if err := m.checkIdle(); err != nil {
 			r.Finish(false)
-			return &hostError{"Could not change managed runtimes. Finish active work and try again.", err}
+			return &hostError{"could not change managed runtimes; finish active work and try again", err}
 		}
 	}
 	if m.save != nil {
@@ -185,7 +185,7 @@ func (m *Manager) change(update func([]Instance) ([]Instance, error)) error {
 	}
 	r.Finish(err == nil)
 	if err != nil {
-		return &hostError{"Could not save managed runtime changes. Review the host application settings, then try again.", err}
+		return &hostError{"could not save managed runtime changes; review the host application settings, then try again", err}
 	}
 	return nil
 }
@@ -218,6 +218,6 @@ func (m *Manager) DeleteInstance(r InstanceRequest) error {
 				return slices.Delete(rows, n, n+1), nil
 			}
 		}
-		return nil, errors.New("Choose an existing managed runtime instance.")
+		return nil, errors.New("choose an existing managed runtime instance")
 	})
 }

@@ -15,10 +15,18 @@ func prepareTranscription(profile modelprofile.ID, backend compatibility.ID, mod
 	if err != nil {
 		return compatibility.Contract{}, "", &Error{Kind: "invalid_settings", Message: err.Error()}
 	}
-	if !contract.Capabilities.ServerLoadedModel && strings.TrimSpace(model) == "" {
-		return compatibility.Contract{}, "", &Error{Kind: "invalid_settings", Message: "choose a transcription model"}
+	if err := requireModel(contract, model, "transcription"); err != nil {
+		return compatibility.Contract{}, "", err
 	}
 	return contract, field, nil
+}
+
+// requireModel rejects a missing name unless the server ignores it.
+func requireModel(contract compatibility.Contract, model, task string) error {
+	if !contract.Capabilities.ServerLoadedModel && strings.TrimSpace(model) == "" {
+		return &Error{Kind: "invalid_settings", Message: "choose a " + task + " model"}
+	}
+	return nil
 }
 
 func writeTranscriptionOptions(mw *multipart.Writer, options compatibility.TranscriptionOptions) error {

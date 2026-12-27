@@ -26,7 +26,7 @@ func (g ggmlProvider) bundle(backend string) (artifact.Bundle, error) {
 		}
 		return r.Bundle, nil
 	}
-	return artifact.Bundle{}, errors.New("Choose a binary supported on this operating system and architecture.")
+	return artifact.Bundle{}, errors.New("choose a binary supported on this operating system and architecture")
 }
 
 // arguments launches the first model alone, or every model behind one port.
@@ -45,7 +45,7 @@ func (g ggmlProvider) arguments(ids []string, root string, port int, backend str
 		return append(args, llamaArguments(backend)...), nil
 	}
 	if len(ids) != 1 {
-		return nil, errors.New("This runtime loads one model at a time.")
+		return nil, errors.New("this runtime loads one model at a time")
 	}
 	args := append([]string{"-m", g.specs[ids[0]].path(root)}, listen...)
 	if backend == "cpu" {
@@ -54,7 +54,7 @@ func (g ggmlProvider) arguments(ids []string, root string, port int, backend str
 	return append(args, "--no-flash-attn"), nil
 }
 
-var errCUDAUnavailable = errors.New("NVIDIA CUDA requires a compatible GPU and driver. Update the NVIDIA driver or choose CPU.")
+var errCUDAUnavailable = errors.New("NVIDIA CUDA requires a compatible GPU and driver; update the NVIDIA driver or choose CPU")
 
 // Metadata only: never instantiate a backend or load a model for admission.
 // An uncertain probe fails closed rather than silently selecting CPU or GPU.

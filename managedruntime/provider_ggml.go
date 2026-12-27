@@ -93,7 +93,7 @@ func (g ggmlProvider) files(id string) []modelSpec {
 func (g ggmlProvider) qualify(id string, role compatibility.Role) (Contract, error) {
 	profile, qualified := g.behavior(id)
 	if _, ok := g.specs[id]; !ok || role != qualified {
-		return Contract{}, errors.New("This runtime model does not support the selected role.")
+		return Contract{}, errors.New("this runtime model does not support the selected role")
 	}
 	c, err := modelprofile.Resolve(profile, g.backend, role)
 	if err != nil {

@@ -31,8 +31,9 @@ func TestOverflowCannotFinalizePrefix(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
-	defer cancel()
+	limit, stop := context.WithTimeout(t.Context(), testwait.Limit)
+	defer stop()
+	ctx, cancel := context.WithCancelCause(limit)
 	conn, _, err := websocket.Dial(ctx, server.URL, nil)
 	if err != nil {
 		t.Fatal(err)

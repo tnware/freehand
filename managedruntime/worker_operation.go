@@ -19,11 +19,11 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 	}
 	if s.ctx == nil {
 		s.mu.Unlock()
-		return errors.New("Managed speech has not started yet.")
+		return errors.New("managed speech has not started yet")
 	}
 	if s.process != nil && (phase == "install" || phase == "download") {
 		s.mu.Unlock()
-		return errors.New("Stop managed speech before changing runtime files.")
+		return errors.New("stop managed speech before changing runtime files")
 	}
 	s.busy = true
 	s.mu.Unlock()

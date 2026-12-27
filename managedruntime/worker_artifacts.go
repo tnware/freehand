@@ -55,11 +55,11 @@ type backendInstaller interface {
 
 func (s *worker) InstallBackend(backend string) error {
 	if !knownBackend(backend) {
-		return errors.New("Choose a supported runtime binary.")
+		return errors.New("choose a supported runtime binary")
 	}
 	a, ok := s.adapter.(backendInstaller)
 	if !ok {
-		return errors.New("This provider does not support explicit backend selection.")
+		return errors.New("this provider does not support explicit backend selection")
 	}
 	return s.replaceRuntime(func(ctx context.Context, progress func(float64)) (string, error) {
 		return a.InstallBackend(ctx, backend, progress)
@@ -159,7 +159,7 @@ func (s *worker) recheck() {
 
 func (s *worker) DownloadModel(id string) error {
 	if !s.supportsModel(id) {
-		return errors.New("Choose a supported managed speech model.")
+		return errors.New("choose a supported managed speech model")
 	}
 	for _, model := range s.GetStatus().Models {
 		if model.ID == id && model.RequiresUpdate {
@@ -186,7 +186,7 @@ func (s *worker) DownloadModel(id string) error {
 
 func (s *worker) RemoveModel(id string) error {
 	if !s.supportsModel(id) {
-		return errors.New("Choose a supported managed speech model.")
+		return errors.New("choose a supported managed speech model")
 	}
 	return s.run("remove_model", "", true, func(ctx context.Context) error {
 		s.mu.Lock()

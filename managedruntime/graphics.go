@@ -17,7 +17,7 @@ type graphicsAdapter struct {
 // far less, and may not be faster than the processor.
 const vulkanRecommendedMemory = 3584 << 20
 
-var errVulkanUnavailable = errors.New("No graphics driver with Vulkan support was found. Update the graphics driver or choose CPU.")
+var errVulkanUnavailable = errors.New("no graphics driver with Vulkan support was found; update the graphics driver or choose CPU")
 
 func vulkanAvailable(adapters []graphicsAdapter) bool {
 	return slices.ContainsFunc(adapters, func(a graphicsAdapter) bool { return a.vulkan })
