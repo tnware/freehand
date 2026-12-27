@@ -22,13 +22,15 @@ type ModelMetadata struct {
 // TestProfileMetadata checks metadata for the selected backend. For NeMo,
 // Role filters ModelIDs and ModelPresence while Models retains the full
 // bounded inventory. Entries with no advertised capability remain eligible.
+// The realtime role selects every transcription model, because NeMo does not
+// list which of them accept live audio.
 // After a successful NeMo inventory check at a /v1 base, the client also
 // tries the sibling /health route for a version. Failure of this optional
 // probe leaves the inventory usable.
 func (c *Client) TestProfileMetadata(ctx context.Context, input ProfileMetadataRequest) MetadataResult {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
-		return MetadataResult{ErrorKind: "invalid_settings", ModelPresence: "unavailable"}
+		return MetadataResult{ErrorKind: KindInvalidSettings, ModelPresence: "unavailable"}
 	}
 	input.Endpoint = selected
 	backend, role, base, health, model := input.CompatibilityProfile, input.Role, input.Endpoint.BaseURL, input.HealthPath, input.Model
@@ -43,10 +45,15 @@ func (c *Client) TestProfileMetadata(ctx context.Context, input ProfileMetadataR
 		return result
 	}
 	if health == "" {
+		// NeMo lists live and completed recognition as one capability.
+		capability := string(role)
+		if role == compatibility.Realtime {
+			capability = string(compatibility.Transcription)
+		}
 		result.ModelIDs = nil
 		result.ModelPresence = "not-listed"
 		for _, item := range result.Models {
-			if role != "" && item.Capability != "" && item.Capability != string(role) {
+			if capability != "" && item.Capability != "" && item.Capability != capability {
 				continue
 			}
 			result.ModelIDs = append(result.ModelIDs, item.ID)

@@ -35,7 +35,7 @@ Keep deterministic tests, builds, native process execution, and live model accep
 
 Use a pull request for code changes. **Library checks** looks for whitespace errors in the PR diff, validates the release JSON, and runs actionlint when workflows change. A new push cancels the previous run on that PR.
 
-Changes confined to documentation, workflows, and release metadata skip the Go tests. Other changes, including test fixtures, run tests and vet on Linux and Windows. macOS runs too when `managedruntime` or a dependency changes. Linux checks formatting and module hygiene. Linux and macOS test with the race detector. Run **Library checks** manually for the full matrix on any revision. Keep local absolute paths and workspace replacements out of the module.
+Changes confined to documentation, workflows, and release metadata skip the Go tests. Other changes, including test fixtures, run tests and vet on Linux and Windows. macOS runs too when `managedruntime`, a package it imports, or a module dependency changes. Linux checks formatting and module hygiene. Linux and macOS test with the race detector. Run **Library checks** manually for the full matrix on any revision. Keep local absolute paths and workspace replacements out of the module.
 
 ### Releasing the Go module
 

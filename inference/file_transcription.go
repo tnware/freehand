@@ -66,10 +66,10 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 		return TranscriptionResult{}, err
 	}
 	if input.Diarization && (stream || !contract.Capabilities.FileDiarization) {
-		return TranscriptionResult{}, &Error{Kind: "invalid_settings", Message: "speaker labels require a supported completed file profile"}
+		return TranscriptionResult{}, &Error{Kind: KindInvalidSettings, Message: "speaker labels require a supported completed file profile"}
 	}
 	if stream && !contract.Capabilities.FileStreaming {
-		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: "profile_streaming_unavailable"}
+		return TranscriptionResult{}, &FileStreamUnsupportedError{Reason: StreamReasonProfile}
 	}
 	form := transcriptionForm{
 		filename: filename, model: model, language: language, stream: stream,
@@ -105,14 +105,14 @@ func (c *Client) TranscribeFile(ctx context.Context, input FileTranscriptionRequ
 
 		return err
 	})
-	// Only a decoded response can carry recoverable text. A failed
-	// multipart writer invalidates even a peer's early success.
+	// Only a decoded response can carry recoverable text. An incomplete
+	// upload invalidates even a peer's early success.
 	failure, _ := errors.AsType[*Error](err)
-	if !decoded || (failure != nil && failure.Kind == "request") || (err != nil && input.Diarization) {
+	if !decoded || (failure != nil && (failure.Kind == KindRequest || failure.Kind == KindInvalidFile)) || (err != nil && input.Diarization) {
 		return TranscriptionResult{}, err
 	}
 	if key != "" && strings.Contains(result.Text, key) {
-		return TranscriptionResult{}, &Error{Kind: "credential_reflection", Message: "transcription response rejected"}
+		return TranscriptionResult{}, &Error{Kind: KindCredentialReflection, Message: "transcription response rejected"}
 	}
 	if err == nil && input.ModelProfile == modelprofile.Nemotron35 {
 		var detected string
@@ -138,10 +138,10 @@ func (c *Client) uploadFile(
 ) error {
 	stream := form.stream
 	if r == nil {
-		return &Error{Kind: "invalid_file", Message: "audio file reader is missing"}
+		return &Error{Kind: KindInvalidFile, Message: "audio file reader is missing"}
 	}
 	if size <= 0 {
-		return &Error{Kind: "invalid_file", Message: "audio file is empty"}
+		return &Error{Kind: KindInvalidFile, Message: "audio file is empty"}
 	}
 	pipeReader, pipeWriter := io.Pipe()
 	mw := multipart.NewWriter(pipeWriter)
@@ -163,12 +163,9 @@ func (c *Client) uploadFile(
 	stopClose := context.AfterFunc(ctx, func() { _ = pipeReader.CloseWithError(ctx.Err()) })
 	defer stopClose()
 	writeDone := make(chan error, 1)
+	source := &progressReader{reader: r, total: size, onRead: callbacks.UploadProgress}
 	go func() {
-		writeErr := form.write(mw, &progressReader{
-			reader: r,
-			total:  size,
-			onRead: callbacks.UploadProgress,
-		})
+		writeErr := form.write(mw, source)
 		if writeErr == nil {
 			writeErr = mw.Close()
 		}
@@ -187,6 +184,10 @@ func (c *Client) uploadFile(
 	if err != nil {
 		_ = pipeReader.Close()
 		<-writeDone
+		// Canceling can also make a reader fail, so it takes precedence.
+		if source.failure != nil && ctx.Err() == nil {
+			return source.failure
+		}
 		return requestFailure(err, ctx, "audio file transcription")
 	}
 	defer resp.Body.Close()
@@ -197,7 +198,7 @@ func (c *Client) uploadFile(
 		_ = pipeReader.Close()
 		<-writeDone
 		if rejected {
-			return &FileStreamUnsupportedError{Reason: "stream_parameter_rejected"}
+			return &FileStreamUnsupportedError{Reason: StreamReasonRejected}
 		}
 		message := "transcription request failed"
 		if form.standalone {
@@ -208,7 +209,7 @@ func (c *Client) uploadFile(
 		if resp.StatusCode == http.StatusRequestEntityTooLarge {
 			message = "audio file exceeds the server upload limit"
 		}
-		return &Error{Kind: "http", Status: resp.StatusCode, Message: message}
+		return &Error{Kind: KindHTTP, Status: resp.StatusCode, Message: message}
 	}
 	// Drain early responses while the transport is still uploading. Waiting for
 	// the writer first can deadlock a full-duplex peer with a full send buffer.
@@ -219,13 +220,16 @@ func (c *Client) uploadFile(
 	// Only the transport closes a successful request body. It may still be
 	// consuming EOF after the writer has reported completion.
 	writeErr := <-writeDone
+	if source.failure != nil && ctx.Err() == nil {
+		return source.failure
+	}
 	if err == nil {
 		// A buffered final event can still be decoded after a callback cancels
 		// the request. Keep the text for recovery without reporting success.
 		if ctx.Err() != nil {
 			err = requestFailure(ctx.Err(), ctx, "audio file transcription")
 		} else if writeErr != nil {
-			return &Error{Kind: "request", Message: "audio file could not be uploaded"}
+			return &Error{Kind: KindRequest, Message: "audio file could not be uploaded"}
 		}
 	}
 	return err

@@ -193,7 +193,7 @@ func (s *Session) run(key string, publish func(Update), onFailure func()) {
 	// next because the caller's audio is incomplete whatever else happened.
 	reflected, _ := errors.AsType[*Error](s.result.Err)
 	switch {
-	case reflected != nil && reflected.Kind == "credential_reflection":
+	case reflected != nil && reflected.Kind == KindCredentialReflection:
 	case s.pipe.Exhausted():
 		s.result = Result{Err: ErrAudioOverflow}
 	case cause != nil:

@@ -134,6 +134,11 @@ type workerSnapshot struct {
 	activeCleanupModel string
 }
 
+func (s workerSnapshot) selects(i Instance) bool {
+	return s.SelectedModel == i.Model && s.SelectedDiarizationModel == i.DiarizationModel &&
+		s.SelectedSpeechModel == i.SpeechModel && s.SelectedCleanupModel == i.CleanupModel
+}
+
 func (s *worker) publicationLocked() workerSnapshot {
 	return workerSnapshot{Status: s.snapshotLocked(), activeModel: s.endpoint.Model, activeSpeechModel: s.endpoint.SpeechModel, activeCleanupModel: s.endpoint.CleanupModel}
 }

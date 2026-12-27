@@ -32,6 +32,8 @@ func TestTranscriptionStreamCompletionContracts(t *testing.T) {
 		{"keepalive only", ": keepalive\n\n", "", true, false},
 		{"sentinel only", "data: [DONE]\n\n", "", true, false},
 		{"unknown dialect", "data: {\"choices\":[{\"delta\":{\"content\":\"unread\"}}]}\n\n", "", true, true},
+		{"untyped error preserves accepted text", legacy + "data: {\"error\":{\"message\":\"private server detail\"}}\n\n", "legacy", true, false},
+		{"null error is not a failure", "data: {\"text\":\"legacy\",\"error\":null}\n\n", "legacy", false, false},
 		{"server error preserves accepted text", delta + "data: {\"type\":\"error\",\"message\":\"private server detail\"}\n\n", "partial", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

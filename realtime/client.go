@@ -56,11 +56,11 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 	}
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil || u.Host == "" {
-		return nil, &Error{Kind: "invalid_settings", Message: "invalid realtime endpoint"}
+		return nil, &Error{Kind: KindInvalidSettings, Message: "invalid realtime endpoint"}
 	}
 	contract, err := compatibility.Resolve(cfg.CompatibilityProfile, compatibility.Realtime)
 	if err != nil {
-		return nil, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return nil, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	u.Path = path.Join(u.Path, contract.Path)
 	if u.Scheme == "https" {
@@ -93,9 +93,9 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 			}
 			// The server answered. Report why without exposing its response.
 			if response.StatusCode == http.StatusSwitchingProtocols {
-				failure = &Error{Kind: "unexpected_response", Message: "the server did not accept a WebSocket connection"}
+				failure = &Error{Kind: KindUnexpectedResponse, Message: "the server did not accept a WebSocket connection"}
 			} else {
-				failure = &Error{Kind: "http", Status: response.StatusCode, Message: "the realtime server refused the connection"}
+				failure = &Error{Kind: KindHTTP, Status: response.StatusCode, Message: "the realtime server refused the connection"}
 			}
 		}
 		return nil, failure
@@ -111,7 +111,7 @@ func (c *Client) Open(parent context.Context, cfg Options, key string, publish f
 		return fail(err)
 	}
 	if created.Type != "session.created" {
-		return fail(&Error{Kind: "unexpected_response", Message: "realtime server configuration was not accepted"})
+		return fail(&Error{Kind: KindUnexpectedResponse, Message: "realtime server configuration was not accepted"})
 	}
 	s := &Session{conn: conn, ctx: ctx, cancel: cancel, pipe: pcm.NewFramePipe(), failed: make(chan struct{}), done: make(chan struct{})}
 	if cfg.CompatibilityProfile == compatibility.VLLM {

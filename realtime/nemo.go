@@ -14,7 +14,7 @@ import (
 
 func configureNeMo(ctx context.Context, conn *websocket.Conn, cfg Options, created wireEvent) error {
 	if cfg.Model != "" && created.Session.Model != cfg.Model {
-		return &Error{Kind: "unexpected_response", Message: "the realtime server loaded a different model; refresh its model selection"}
+		return &Error{Kind: KindUnexpectedResponse, Message: "the realtime server loaded a different model; refresh its model selection"}
 	}
 	if cfg.Language == "" {
 		cfg.Language = "auto"
@@ -42,7 +42,7 @@ func configureNeMo(ctx context.Context, conn *websocket.Conn, cfg Options, creat
 		return err
 	}
 	if updated.Type != "session.updated" {
-		return &Error{Kind: "unexpected_response", Message: "realtime server configuration was not accepted"}
+		return &Error{Kind: KindUnexpectedResponse, Message: "realtime server configuration was not accepted"}
 	}
 	return nil
 }
@@ -59,7 +59,7 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 		switch event.Type {
 		case "conversation.item.input_audio_transcription.delta":
 			if len(update.Final)+len(update.Partial)+len(event.Delta) > MaxTranscriptBytes {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			update.Finalized = false
 			update.EventID = ""
@@ -72,12 +72,12 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 			}
 		case "conversation.item.input_audio_transcription.completed":
 			if event.Transcript == nil {
-				return Result{Err: &Error{Kind: "malformed_response", Message: "realtime final was missing its transcript"}}
+				return Result{Err: &Error{Kind: KindMalformedResponse, Message: "realtime final was missing its transcript"}}
 			}
 			// The qualified server assigns event_id before sending each final.
 			// Retain only bounded IDs and payload digests, never duplicate text.
 			if len(event.EventID) > 256 {
-				return Result{Err: &Error{Kind: "malformed_response", Message: "realtime final event identity exceeded its limit"}}
+				return Result{Err: &Error{Kind: KindMalformedResponse, Message: "realtime final event identity exceeded its limit"}}
 			}
 			if event.EventID != "" {
 				if err := guard.check(event.EventID); err != nil {
@@ -87,12 +87,12 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 				digest := sha256.Sum256(payload)
 				if prior, ok := seen[event.EventID]; ok {
 					if prior != digest {
-						return Result{Err: &Error{Kind: "malformed_response", Message: "realtime final event identity was reused"}}
+						return Result{Err: &Error{Kind: KindMalformedResponse, Message: "realtime final event identity was reused"}}
 					}
 					continue
 				}
 				if len(seen) >= 1024 {
-					return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its turn limit"}}
+					return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its turn limit"}}
 				}
 				seen[event.EventID] = digest
 			}
@@ -113,7 +113,7 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 				languages = speechlanguage.MergeDetected(languages, []string{candidate})
 			}
 			if len(update.Final)+len(text)+1 > MaxTranscriptBytes || update.Turn > 1024 {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			update.Final = strings.TrimSpace(update.Final + " " + text)
 			if err := guard.check(update.Final); err != nil {
@@ -128,11 +128,11 @@ func (s *Session) readNeMo(guard credentialGuard, publish func(Update)) Result {
 			}
 		case "input_audio_buffer.committed":
 			if !s.committed.Load() || update.Turn == 1 || update.Partial != "" {
-				return Result{Err: &Error{Kind: "incomplete_response", Message: "realtime completion was missing its final transcript"}}
+				return Result{Err: &Error{Kind: KindIncompleteResponse, Message: "realtime completion was missing its final transcript"}}
 			}
 			return Result{Text: update.Final, Languages: languages}
 		case "error", "input_audio_buffer.cleared":
-			return Result{Err: &Error{Kind: "response", Message: "realtime server could not finish this recording"}}
+			return Result{Err: &Error{Kind: KindResponse, Message: "realtime server could not finish this recording"}}
 		}
 	}
 }

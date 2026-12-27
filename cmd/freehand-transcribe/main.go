@@ -173,7 +173,8 @@ func setup(ctx context.Context, m *managedruntime.Manager, i managedruntime.Inst
 		_, err := m.WaitOperation(ctx, i.ID, 0)
 		return err
 	}
-	if err := wait(); err != nil {
+	// Install repairs a damaged engine.
+	if err := wait(); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
 		return fmt.Errorf("inspect: %w", err)
 	}
 	if err := m.Install(managedruntime.InstanceRequest{InstanceID: i.ID}); err != nil {

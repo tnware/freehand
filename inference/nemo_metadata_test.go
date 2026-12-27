@@ -28,12 +28,18 @@ func TestNeMoMetadataFiltersTaskAndReadsVersionWithoutInference(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	r := New().TestProfileMetadata(t.Context(), ProfileMetadataRequest{Endpoint: Endpoint{BaseURL: server.URL + "/proxy/v1/", AllowInsecureHTTP: true, APIKey: "fixture-secret", Headers: map[string]string{"X-Tenant": "test"}}, CompatibilityProfile: compatibility.NeMoSpeechV1, Role: compatibility.Transcription, HealthPath: "", Model: "tts"})
+	request := ProfileMetadataRequest{Endpoint: Endpoint{BaseURL: server.URL + "/proxy/v1/", AllowInsecureHTTP: true, APIKey: "fixture-secret", Headers: map[string]string{"X-Tenant": "test"}}, CompatibilityProfile: compatibility.NeMoSpeechV1, Role: compatibility.Transcription, HealthPath: "", Model: "tts"}
+	r := New().TestProfileMetadata(t.Context(), request)
 	if r.ErrorKind != "" || r.ServerVersion != "0.1.0" || r.ModelPresence != "not-listed" || !reflect.DeepEqual(r.ModelIDs, []string{"asr", "legacy"}) || len(r.Models) != 5 || r.Models[0].Device != "gpu:0" {
 		t.Fatalf("incorrect metadata: %+v", r)
 	}
 	if !reflect.DeepEqual(paths, []string{"/proxy/v1/models", "/proxy/health"}) {
 		t.Fatalf("unexpected probes: %v", paths)
+	}
+	// NeMo has no separate realtime capability to look for.
+	request.Role, request.Model = compatibility.Realtime, "asr"
+	if r := New().TestProfileMetadata(t.Context(), request); r.ModelPresence != "listed" || !reflect.DeepEqual(r.ModelIDs, []string{"asr", "legacy"}) {
+		t.Fatalf("realtime hides transcription models: %+v", r)
 	}
 }
 

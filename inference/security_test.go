@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/inference"
 	"go.tnw.sh/freehand/internal/testwait"
 )
@@ -59,6 +60,12 @@ func securityCall(ctx context.Context, client *inference.Client, route, key stri
 			health = "health"
 		}
 		result := client.TestMetadata(ctx, inference.MetadataRequest{Endpoint: inference.Endpoint{BaseURL: securityBase, AllowInsecureHTTP: true, APIKey: key, Headers: nil}, HealthPath: health, Model: "model"})
+		if result.ErrorKind != "" {
+			return result, &inference.Error{Kind: result.ErrorKind, Status: result.HTTPStatus}
+		}
+		return result, nil
+	case "voices":
+		result := client.ListVoices(ctx, inference.VoicesRequest{Endpoint: inference.Endpoint{BaseURL: securityBase, APIKey: key}, CompatibilityProfile: compatibility.KokoroFastAPI})
 		if result.ErrorKind != "" {
 			return result, &inference.Error{Kind: result.ErrorKind, Status: result.HTTPStatus}
 		}

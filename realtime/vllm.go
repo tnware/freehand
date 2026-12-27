@@ -45,7 +45,7 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 		switch event.Type {
 		case "transcription.delta":
 			if len(raw)+len(event.Delta) > MaxTranscriptBytes {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			raw += event.Delta
 			text, _ := s.transcriptText(raw, false)
@@ -57,10 +57,10 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 			}
 		case "transcription.done":
 			if !s.committed.Load() || event.Text == nil {
-				return Result{Err: &Error{Kind: "incomplete_response", Message: "realtime server finished before recording stopped"}}
+				return Result{Err: &Error{Kind: KindIncompleteResponse, Message: "realtime server finished before recording stopped"}}
 			}
 			if len(*event.Text) > MaxTranscriptBytes {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			text, language := s.transcriptText(*event.Text, true)
 			if err := guard.check(*event.Text, text, language); err != nil {
@@ -71,7 +71,7 @@ func (s *Session) readVLLM(guard credentialGuard, publish func(Update)) Result {
 			}
 			return Result{Text: text, Language: language}
 		case "error":
-			return Result{Err: &Error{Kind: "response", Message: "realtime server could not finish this recording"}}
+			return Result{Err: &Error{Kind: KindResponse, Message: "realtime server could not finish this recording"}}
 		}
 	}
 }

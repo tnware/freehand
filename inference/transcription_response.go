@@ -12,7 +12,7 @@ func readTranscriptionJSON(ctx context.Context, reader io.Reader, limit int64, k
 		return TranscriptionResult{}, responseFailure(err, ctx, "audio file transcription", "transcription response could not be read")
 	}
 	if int64(len(body)) > limit {
-		return TranscriptionResult{}, &Error{Kind: "response_too_large", Message: "transcription response is too large"}
+		return TranscriptionResult{}, &Error{Kind: KindResponseTooLarge, Message: "transcription response is too large"}
 	}
 	return decodeTranscriptionJSON(body, key)
 }
@@ -36,7 +36,7 @@ func decodeTranscriptionJSON(body []byte, key string) (TranscriptionResult, erro
 		SystemFingerprint string          `json:"system_fingerprint"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil || out.Text == nil {
-		return TranscriptionResult{}, &Error{Kind: "malformed_response", Message: "expected JSON object with text"}
+		return TranscriptionResult{}, &Error{Kind: KindMalformedResponse, Message: "expected JSON object with text"}
 	}
 	metadata := ResponseMetadata{
 		RequestID:          safePeerString(out.RequestID, key),

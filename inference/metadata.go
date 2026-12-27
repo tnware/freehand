@@ -25,10 +25,10 @@ const (
 // ModelPresence is "listed", "not-listed", or "unavailable". The returned
 // inventory is limited to [MaxDiscoveredModels] distinct IDs.
 //
-// ErrorKind is empty on success. Otherwise it is "invalid_settings",
-// "invalid_url", "timeout", "cancelled", "dns", "tls", "network", "http",
-// "response", or "response_too_large". Plain HTTP without
-// [Endpoint.AllowInsecureHTTP] reports "invalid_settings".
+// ErrorKind is empty on success. Otherwise it is [KindInvalidSettings],
+// [KindInvalidURL], [KindTimeout], [KindCancelled], [KindDNS], [KindTLS],
+// [KindNetwork], [KindHTTP], [KindResponse], or [KindResponseTooLarge]. Plain
+// HTTP without [Endpoint.AllowInsecureHTTP] reports [KindInvalidSettings].
 type MetadataResult struct {
 	// Models is the listed models with any details the server gave.
 	Models []ModelMetadata
@@ -73,7 +73,7 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 	result.ModelPresence = "unavailable"
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
-		result.ErrorKind = "invalid_settings"
+		result.ErrorKind = KindInvalidSettings
 		return
 	}
 	base, health, key, model := selected.BaseURL, input.HealthPath, selected.APIKey, input.Model
@@ -82,12 +82,12 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 	result.ModelPresence = "unavailable"
 	result.Probe, result.RequestedURL, _ = MetadataTarget(base, health)
 	if result.RequestedURL == "" {
-		result.ErrorKind = "invalid_url"
+		result.ErrorKind = KindInvalidURL
 		return result
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, result.RequestedURL, nil)
 	if err != nil {
-		result.ErrorKind = "invalid_url"
+		result.ErrorKind = KindInvalidURL
 		return result
 	}
 	selected.applyHeaders(req)
@@ -101,15 +101,15 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 	result.HTTPStatus = resp.StatusCode
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
-		result.ErrorKind = "response"
+		result.ErrorKind = metadataBodyErrorKind(err)
 		return result
 	}
 	if len(body) > maxResponse {
-		result.ErrorKind = "response_too_large"
+		result.ErrorKind = KindResponseTooLarge
 		return result
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		result.ErrorKind = "http"
+		result.ErrorKind = KindHTTP
 		return result
 	}
 	if health != "" {
@@ -129,7 +129,7 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 		} `json:"data"`
 	}
 	if json.Unmarshal(body, &list) != nil || list.Data == nil {
-		result.ErrorKind = "response"
+		result.ErrorKind = KindResponse
 		return result
 	}
 	result.ModelPresence = "not-listed"
@@ -159,20 +159,28 @@ func (c *Client) TestMetadata(ctx context.Context, input MetadataRequest) (resul
 	return result
 }
 
+// metadataBodyErrorKind covers a response that stopped after its headers.
+func metadataBodyErrorKind(err error) string {
+	if kind := metadataNetworkErrorKind(err); kind == KindCancelled || kind == KindTimeout {
+		return kind
+	}
+	return KindResponse
+}
+
 func metadataNetworkErrorKind(err error) string {
 	if errors.Is(err, context.Canceled) {
-		return "cancelled"
+		return KindCancelled
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "timeout"
+		return KindTimeout
 	}
 	var networkErr net.Error
 	if errors.As(err, &networkErr) && networkErr.Timeout() {
-		return "timeout"
+		return KindTimeout
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
-		return "dns"
+		return KindDNS
 	}
 	var verificationErr *tls.CertificateVerificationError
 	var unknownAuthority x509.UnknownAuthorityError
@@ -180,7 +188,7 @@ func metadataNetworkErrorKind(err error) string {
 	var invalidCert x509.CertificateInvalidError
 	var recordHeader tls.RecordHeaderError
 	if errors.As(err, &verificationErr) || errors.As(err, &unknownAuthority) || errors.As(err, &hostnameErr) || errors.As(err, &invalidCert) || errors.As(err, &recordHeader) {
-		return "tls"
+		return KindTLS
 	}
-	return "network"
+	return KindNetwork
 }

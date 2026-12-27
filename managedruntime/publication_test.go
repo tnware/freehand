@@ -192,3 +192,30 @@ func TestTerminalPublicationAdmitsNextActionInOrder(t *testing.T) {
 		}
 	}
 }
+
+// A finished operation publishes after it releases the instance, so the
+// selection can change before the host sees the older status.
+func TestStatusNeverMixesSelections(t *testing.T) {
+	before := Instance{ID: "voice", Name: "Voice", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
+	after := before
+	after.Model = "parakeet-tdt"
+	var seen []InstanceStatus
+	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{before}, Changed: func(st InstanceStatus) { seen = append(seen, st) }})
+	defer m.Close()
+	w := m.workers[before.ID]
+	w.mu.Lock()
+	late := w.publicationLocked()
+	w.mu.Unlock()
+	if err := m.SetInstance(after); err != nil {
+		t.Fatal(err)
+	}
+	m.notifyWorker(before.ID, w, late)
+	for _, st := range seen {
+		if st.Instance.Model != st.Status.SelectedModel {
+			t.Fatalf("instance %q reported the status of %q", st.Instance.Model, st.Status.SelectedModel)
+		}
+	}
+	if len(seen) == 0 || seen[len(seen)-1].Instance != after {
+		t.Fatalf("missing the new selection: %+v", seen)
+	}
+}

@@ -14,7 +14,7 @@ const maxChatRequest = 2 << 20
 // ChatCompletion sends a system prompt and a user prompt in one non-streaming
 // request. It limits the encoded request to 2 MiB and the response to 1 MiB.
 // If the server reports a "length" finish reason, it returns an [Error] of
-// kind "incomplete_response" and withholds the partial reply.
+// kind [KindIncompleteResponse] and withholds the partial reply.
 func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCompletionResult, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
@@ -23,7 +23,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	model, key, systemPrompt, userPrompt := input.Model, selected.APIKey, input.SystemPrompt, input.UserPrompt
 	contract, err := modelprofile.PrepareCleanup(input.ModelProfile, input.CompatibilityProfile, input.Options)
 	if err != nil {
-		return ChatCompletionResult{}, &Error{Kind: "invalid_settings", Message: err.Error()}
+		return ChatCompletionResult{}, &Error{Kind: KindInvalidSettings, Message: err.Error()}
 	}
 	if err := requireModel(contract, model, "chat"); err != nil {
 		return ChatCompletionResult{}, err
@@ -62,7 +62,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	}
 	if len(body) > maxChatRequest {
 		clear(body)
-		return ChatCompletionResult{}, &Error{Kind: "request_too_large", Message: "post-processing request exceeds 2 MiB"}
+		return ChatCompletionResult{}, &Error{Kind: KindRequestTooLarge, Message: "post-processing request exceeds 2 MiB"}
 	}
 	payload := newRequestPayload(body)
 	defer payload.release()
@@ -80,11 +80,11 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 		return ChatCompletionResult{}, responseFailure(err, ctx, "post-processing request", "post-processing response could not be read")
 	}
 	if len(responseBody) > maxResponse {
-		return ChatCompletionResult{}, &Error{Kind: "response_too_large", Message: "post-processing response exceeds 1 MiB"}
+		return ChatCompletionResult{}, &Error{Kind: KindResponseTooLarge, Message: "post-processing response exceeds 1 MiB"}
 	}
 	defer zeroBytes(responseBody)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ChatCompletionResult{}, &Error{Kind: "http", Status: resp.StatusCode, Message: "post-processing request failed"}
+		return ChatCompletionResult{}, &Error{Kind: KindHTTP, Status: resp.StatusCode, Message: "post-processing request failed"}
 	}
 	var out struct {
 		Choices []struct {
@@ -104,11 +104,11 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 		Timings           json.RawMessage `json:"timings"`
 	}
 	if err := json.Unmarshal(responseBody, &out); err != nil || len(out.Choices) == 0 || out.Choices[0].Message.Content == nil {
-		return ChatCompletionResult{}, &Error{Kind: "malformed_response", Message: "expected a chat completion message"}
+		return ChatCompletionResult{}, &Error{Kind: KindMalformedResponse, Message: "expected a chat completion message"}
 	}
 	text := strings.TrimSpace(*out.Choices[0].Message.Content)
 	if key != "" && strings.Contains(text, key) {
-		return ChatCompletionResult{}, &Error{Kind: "credential_reflection", Message: "post-processing response rejected"}
+		return ChatCompletionResult{}, &Error{Kind: KindCredentialReflection, Message: "post-processing response rejected"}
 	}
 	metadata := metadataFromHeaders(resp.Header, key)
 	if requestID := safePeerString(out.RequestID, key); requestID != "" {
@@ -129,7 +129,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	// can coincide with "length", but must not turn a truncated result into a
 	// successful cleanup. Keep safe diagnostics without exposing partial text.
 	if out.Choices[0].FinishReason == "length" {
-		return result, &Error{Kind: "incomplete_response", Message: "post-processing reached the server output limit"}
+		return result, &Error{Kind: KindIncompleteResponse, Message: "post-processing reached the server output limit"}
 	}
 	result.Text = text
 	return result, nil

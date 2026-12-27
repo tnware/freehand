@@ -33,7 +33,7 @@ func configureLlama(ctx context.Context, conn *websocket.Conn) error {
 		} `json:"session"`
 	}
 	if kind != websocket.MessageText || json.Unmarshal(reply, &updated) != nil || updated.Type != "session.updated" || updated.Session.Audio.Input.Format.Rate != pcm.SampleRate {
-		return &Error{Kind: "unexpected_response", Message: "realtime server configuration was not accepted"}
+		return &Error{Kind: KindUnexpectedResponse, Message: "realtime server configuration was not accepted"}
 	}
 	return nil
 }
@@ -50,7 +50,7 @@ func (s *Session) readLlama(guard credentialGuard, publish func(Update)) Result 
 		switch event.Type {
 		case "conversation.item.input_audio_transcription.delta":
 			if len(raw)+len(event.Delta) > MaxTranscriptBytes {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			raw += event.Delta
 			text := strings.TrimSpace(raw)
@@ -62,10 +62,10 @@ func (s *Session) readLlama(guard credentialGuard, publish func(Update)) Result 
 			}
 		case "conversation.item.input_audio_transcription.completed":
 			if !s.committed.Load() || event.Transcript == nil {
-				return Result{Err: &Error{Kind: "incomplete_response", Message: "realtime server finished before recording stopped"}}
+				return Result{Err: &Error{Kind: KindIncompleteResponse, Message: "realtime server finished before recording stopped"}}
 			}
 			if len(*event.Transcript) > MaxTranscriptBytes {
-				return Result{Err: &Error{Kind: "response_too_large", Message: "live transcript exceeded its size limit"}}
+				return Result{Err: &Error{Kind: KindResponseTooLarge, Message: "live transcript exceeded its size limit"}}
 			}
 			text := strings.TrimSpace(*event.Transcript)
 			if err := guard.check(*event.Transcript, text); err != nil {
@@ -76,7 +76,7 @@ func (s *Session) readLlama(guard credentialGuard, publish func(Update)) Result 
 			}
 			return Result{Text: text}
 		case "error":
-			return Result{Err: &Error{Kind: "response", Message: "realtime server could not finish this recording"}}
+			return Result{Err: &Error{Kind: KindResponse, Message: "realtime server could not finish this recording"}}
 		}
 	}
 }

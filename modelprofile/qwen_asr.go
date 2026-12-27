@@ -72,17 +72,27 @@ func QwenRealtimeText(raw string, final bool) (string, string) {
 			language = option.Code
 			raw = strings.ReplaceAll(raw, header, " ")
 		}
-		if !final {
-			for n := len(header) - 1; n > 0; n-- {
-				if strings.HasSuffix(raw, header[:n]) {
-					raw = strings.TrimSuffix(raw, header[:n])
-					break
-				}
-			}
-		}
+	}
+	if !final {
+		raw = raw[:len(raw)-partialQwenHeader(raw)]
 	}
 	if mixed {
 		language = "multilingual"
 	}
 	return strings.TrimSpace(raw), language
+}
+
+// partialQwenHeader returns the length of the longest unfinished header at the
+// end of raw. Withhold it once: each header starts with ordinary letters.
+func partialQwenHeader(raw string) int {
+	longest := 0
+	for _, option := range qwenLanguages[1:] {
+		header := "language " + option.Label + "<asr_text>"
+		for n := min(len(header)-1, len(raw)); n > longest; n-- {
+			if strings.HasSuffix(raw, header[:n]) {
+				longest = n
+			}
+		}
+	}
+	return longest
 }

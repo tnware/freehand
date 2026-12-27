@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"go.tnw.sh/freehand/compatibility"
@@ -54,7 +55,8 @@ func TestSynthesizeSpeechDoesNotReflectProviderErrorBody(t *testing.T) {
 	defer server.Close()
 
 	_, err := New().SynthesizeSpeech(context.Background(), SpeechRequest{Endpoint: Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true, APIKey: "", Headers: nil}, Model: "tts-model", Input: "hello"})
-	if err == nil || err.Error() != "http (400): speech generation request failed" {
+	failure, ok := errors.AsType[*Error](err)
+	if !ok || failure.Kind != KindHTTP || failure.Status != http.StatusBadRequest || strings.Contains(err.Error(), "sensitive") {
 		t.Fatalf("error = %v", err)
 	}
 }

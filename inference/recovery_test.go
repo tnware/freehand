@@ -62,8 +62,11 @@ func (interruptedBody) Close() error { return nil }
 
 func interruptedClient(contentType, body string) *inference.Client {
 	return inference.NewWithHTTPClient(&http.Client{Transport: securityTransport(func(r *http.Request) (*http.Response, error) {
-		_, err := io.Copy(io.Discard, r.Body)
-		r.Body.Close()
+		var err error
+		if r.Body != nil {
+			_, err = io.Copy(io.Discard, r.Body)
+			r.Body.Close()
+		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {contentType}}, Body: interruptedBody{strings.NewReader(body), r.Context()}, Request: r}, err
 	})})
 }
@@ -91,7 +94,7 @@ func TestInterruptedFileStreamKeepsAcceptedText(t *testing.T) {
 }
 
 func TestInterruptedResponseBodyClassification(t *testing.T) {
-	for _, route := range []string{"stt", "chat", "tts"} {
+	for _, route := range []string{"stt", "chat", "tts", "models", "voices"} {
 		t.Run(route, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
@@ -100,6 +103,29 @@ func TestInterruptedResponseBodyClassification(t *testing.T) {
 					t.Fatalf("got %v", err)
 				}
 			})
+		})
+	}
+}
+
+func TestUnusableFileIsNotNetworkFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		io.WriteString(w, `{"text":"unreachable"}`)
+	}))
+	defer server.Close()
+	for name, reader := range map[string]io.Reader{
+		"unreadable": io.MultiReader(strings.NewReader("RIFF"), iotest.ErrReader(io.ErrUnexpectedEOF)),
+		"too short":  strings.NewReader("RIFF"),
+		"too long":   strings.NewReader("RIFF and more than was promised"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := inference.New().TranscribeFile(t.Context(), inference.FileTranscriptionRequest{
+				Endpoint: inference.Endpoint{BaseURL: server.URL, AllowInsecureHTTP: true},
+				Model:    "model", Filename: "audio.wav", Size: 8, Reader: reader,
+			})
+			if failure, ok := errors.AsType[*inference.Error](err); !ok || failure.Kind != inference.KindInvalidFile || result.Text != "" {
+				t.Fatalf("got %q, %v", result.Text, err)
+			}
 		})
 	}
 }

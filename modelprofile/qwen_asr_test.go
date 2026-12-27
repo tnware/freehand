@@ -49,6 +49,8 @@ func TestQwenSegmentHeadersAndFragmentedPreview(t *testing.T) {
 		{"language Cantonese<asr_text>你好", "你好", "yue", true},
 		{"language English<asr_te", "", "", false},
 		{"language English<asr_text>Hello. language Jap", "Hello.", "en", false},
+		{"We fall", "We fal", "", false}, // One "l" could still begin a header.
+		{"language English<asr_text>Hello.language Chinese<asr_text>你好 la", "Hello. 你好", "multilingual", false},
 		{"The language English is useful.", "The language English is useful.", "", true},
 		{"ordinary final", "ordinary final", "", true},
 	} {

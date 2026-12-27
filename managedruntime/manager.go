@@ -224,6 +224,12 @@ func (m *Manager) notifyWorker(id string, w *worker, snapshot workerSnapshot) {
 	var st InstanceStatus
 	for _, i := range m.instances {
 		if i.ID == id {
+			// The selection can change while a snapshot waits here. That
+			// change publishes its own status, so drop the older one.
+			if !snapshot.selects(i) {
+				m.mu.Unlock()
+				return
+			}
 			st = InstanceStatus{Instance: i, Status: snapshot.Status, ActiveModel: snapshot.activeModel, ActiveSpeechModel: snapshot.activeSpeechModel, ActiveCleanupModel: snapshot.activeCleanupModel}
 			break
 		}

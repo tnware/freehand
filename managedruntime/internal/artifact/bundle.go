@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -134,6 +135,20 @@ func Recover(root string) error {
 	return os.Rename(previous, current)
 }
 
+const stagePrefix = ".install-"
+
+// clearStages frees the space of installations that ended abruptly. Failure is
+// harmless, and a later installation tries again.
+func clearStages(root string) {
+	entries, _ := os.ReadDir(root)
+	for _, entry := range entries {
+		suffix, ok := strings.CutPrefix(entry.Name(), stagePrefix)
+		if _, err := strconv.ParseUint(suffix, 10, 32); ok && err == nil && entry.IsDir() {
+			_ = os.RemoveAll(filepath.Join(root, entry.Name()))
+		}
+	}
+}
+
 // Install verifies a fresh stage before replacing the current runtime. The
 // caller must hold exclusive admission to a stopped runtime for the entire call.
 func Install(ctx context.Context, root string, b Bundle, open Source, progress func(float64)) error {
@@ -149,7 +164,8 @@ func Install(ctx context.Context, root string, b Bundle, open Source, progress f
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return err
 	}
-	stage, err := os.MkdirTemp(root, ".install-")
+	clearStages(root)
+	stage, err := os.MkdirTemp(root, stagePrefix)
 	if err != nil {
 		return err
 	}

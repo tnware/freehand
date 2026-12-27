@@ -31,7 +31,7 @@ func readEvent(ctx context.Context, conn *websocket.Conn) (wireEvent, error) {
 func decodeEvent(kind websocket.MessageType, message []byte) (wireEvent, error) {
 	var event wireEvent
 	if kind != websocket.MessageText || json.Unmarshal(message, &event) != nil {
-		return event, &Error{Kind: "malformed_response", Message: "invalid realtime response"}
+		return event, &Error{Kind: KindMalformedResponse, Message: "invalid realtime response"}
 	}
 	return event, nil
 }
