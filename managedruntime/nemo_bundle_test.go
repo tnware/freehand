@@ -152,7 +152,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 			continue
 		}
 		launches++
-		for _, value := range []string{"--access-log --log-format json", "--tts-model " + modelSpecs["magpie-tts"].path(root), "--codec-model " + nemoCodecSpec.path(root), "--tokenizer-dir " + nemoTokenizerDirectory(root)} {
+		for _, value := range []string{"--access-log --log-format json", "--tts-model " + modelSpecs["magpie-tts"].path(nemoPath(root)), "--codec-model " + nemoCodecSpec.path(nemoPath(root)), "--tokenizer-dir " + nemoTokenizerDirectory(nemoPath(root))} {
 			if !strings.Contains(call, value) {
 				t.Fatalf("missing launch option %q", value)
 			}
