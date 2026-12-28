@@ -63,6 +63,9 @@ func (e *Engine) TranscribeFileWithOptions(ctx context.Context, path string, opt
 	if err != nil {
 		return zero, err
 	}
+	if err := ep.Validate(compatibility.Transcription); err != nil {
+		return zero, err
+	}
 	if opts.Diarization && !ep.Contract.Behavior.Capabilities.FileDiarization {
 		return zero, &inference.Error{Kind: inference.KindInvalidSettings, Message: "speaker labels require a loaded companion"}
 	}

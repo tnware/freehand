@@ -9,7 +9,6 @@ package local
 import (
 	"context"
 	"errors"
-	"net/url"
 	"path/filepath"
 	"sync"
 
@@ -127,15 +126,7 @@ func (e *Engine) resolve(role compatibility.Role) (managedruntime.ResolvedEndpoi
 	if e.lifetime.Err() != nil {
 		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
 	}
-	ep, err := e.manager.ResolveFor(e.instance, role)
-	if err != nil {
-		return managedruntime.ResolvedEndpoint{}, err
-	}
-	u, err := url.Parse(ep.BaseURL)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil {
-		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
-	}
-	return ep, nil
+	return e.manager.ResolveFor(e.instance, role)
 }
 
 func (e *Engine) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {

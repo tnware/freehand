@@ -139,6 +139,12 @@ func TestManagerRealAdaptersIsolatePathsAndRestartGenerations(t *testing.T) {
 	if err != nil || other.BaseURL == before.BaseURL {
 		t.Fatalf("distinct servers: %+v %v", other, err)
 	}
+	if err := before.ValidateFor(one, compatibility.Realtime); err != nil {
+		t.Fatal(err)
+	}
+	if before.ValidateFor(two, compatibility.Realtime) == nil || before.ValidateFor(one, compatibility.Transcription) == nil {
+		t.Fatal("endpoint matched another owner or task")
+	}
 	if before.Model != "actual GGUF name" {
 		t.Fatal("lost authoritative API model", before)
 	}

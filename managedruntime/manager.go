@@ -122,8 +122,8 @@ type ResolvedEndpoint struct {
 }
 
 // Voice returns what to send as the voice for name, which is usually name
-// itself. Call it for every speech request: some model files give their voices
-// the wrong names, and the server would otherwise speak with another voice.
+// itself. Only call it when constructing a request by hand. The local package
+// already applies any correction required by the loaded model revision.
 func (e ResolvedEndpoint) Voice(name string) string {
 	if e.swappedVoices {
 		if id, ok := magpieSpeakerIDs[name]; ok {

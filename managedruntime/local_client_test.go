@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/inference"
 	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/local"
 	"go.tnw.sh/freehand/managedruntime"
@@ -259,5 +261,22 @@ func TestLocalInterruptedInstallReleasesOwnership(t *testing.T) {
 	}
 	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model}) || f.Launches != 0 {
 		t.Fatal("retry after failed download", err)
+	}
+}
+
+func TestSharedManagerSpeechUsesOnlyOwnedTransport(t *testing.T) {
+	c, err := managedruntime.Qualify(managedruntime.NeMoSpeechCPP, "magpie-tts", compatibility.Speech)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := managedruntime.ResolvedEndpoint{InstanceID: "speech", Provider: managedruntime.NeMoSpeechCPP, Generation: 1, CatalogModel: "magpie-tts", BaseURL: "http://127.0.0.1:4321/v1", Model: "loaded", Contract: c}
+	draft := inference.SpeechRequest{Endpoint: inference.Endpoint{BaseURL: "https://example.test", APIKey: "secret", Headers: map[string]string{"Private": "secret"}}, Voice: "John", Input: "fixture", Speed: 1}
+	got, err := local.SpeechRequestFor(ep, draft)
+	if err != nil || got.Endpoint.BaseURL != ep.BaseURL || !got.Endpoint.AllowInsecureHTTP || got.Endpoint.APIKey != "" || len(got.Endpoint.Headers) != 0 || got.Model != ep.Model || got.Voice != draft.Voice || got.Speed != draft.Speed || got.Input != draft.Input {
+		t.Fatal("speech crossed transports or lost request options", err)
+	}
+	ep.BaseURL = draft.Endpoint.BaseURL
+	if _, err := local.SpeechRequestFor(ep, draft); !errors.Is(err, managedruntime.ErrNotReady) {
+		t.Fatal("accepted remote speech endpoint", err)
 	}
 }
