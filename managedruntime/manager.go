@@ -27,7 +27,9 @@ type ManagerOptions struct {
 	// stable across host settings saves and library upgrades.
 	Instances []Instance
 	// MaxInstances limits active and draining installations together.
-	// Zero leaves the limit to the host.
+	// Zero imposes no limit. If the initial inventory exceeds the limit,
+	// Initialize and inventory edits fail. Reduce the saved inventory or
+	// raise the limit before constructing the manager.
 	MaxInstances int
 	// SingleInstancePerProvider restricts new inventory entries and process
 	// ownership to one installation per provider. Existing duplicates can
