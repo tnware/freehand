@@ -27,6 +27,8 @@ type Options struct {
 	// DiarizationModel optionally selects a compatible NeMo speaker model.
 	// Selecting it does not request labels for every file.
 	DiarizationModel string
+	// SpeechModel optionally selects a NeMo synthesis model to load alongside Model.
+	SpeechModel string
 	// InstanceID defaults to the provider ID, as in freehand-transcribe.
 	// Preserve this value when reusing an installation.
 	InstanceID string
@@ -37,7 +39,7 @@ func (o Options) instance() managedruntime.Instance {
 	if id == "" {
 		id = string(o.Provider)
 	}
-	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model, DiarizationModel: o.DiarizationModel}
+	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model, DiarizationModel: o.DiarizationModel, SpeechModel: o.SpeechModel}
 }
 
 // Validate checks the selection and absolute path without accessing storage.

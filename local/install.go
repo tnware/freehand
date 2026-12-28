@@ -56,7 +56,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if _, err = op.Wait(ctx); err != nil {
 		return fmt.Errorf("install: %w", err)
 	}
-	for _, id := range []string{i.Model, i.DiarizationModel} {
+	for _, id := range []string{i.Model, i.DiarizationModel, i.SpeechModel} {
 		if id == "" {
 			continue
 		}

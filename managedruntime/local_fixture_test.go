@@ -14,11 +14,12 @@ import (
 type LocalFixture struct {
 	nemoProvider
 	workerAdapter
-	BaseURL      string
-	Launches     int
-	Downloads    []string
-	Backend      string
-	StartEntered chan struct{}
+	BaseURL       string
+	Launches      int
+	Downloads     []string
+	Backend       string
+	StartEntered  chan struct{}
+	SwappedVoices bool
 }
 
 func LocalProviderFixture(t *testing.T, base string) *LocalFixture {
@@ -74,6 +75,10 @@ func (f *LocalFixture) startConfigured(ctx context.Context, cfg workerConfig) (p
 	}
 	p, ep, err := f.workerAdapter.Start(ctx, cfg.Model)
 	ep.BaseURL = f.BaseURL
+	if cfg.SpeechModel != "" {
+		ep.SpeechModel = "loaded speech"
+		ep.SwappedVoices = f.SwappedVoices
+	}
 	ep.FileDiarization = cfg.DiarizationModel != ""
 	return p, ep, err
 }

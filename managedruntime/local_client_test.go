@@ -1,7 +1,9 @@
 package managedruntime_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/local"
 	"go.tnw.sh/freehand/managedruntime"
+	"go.tnw.sh/freehand/pcm"
 )
 
 func TestLocalFileLifecycle(t *testing.T) {
@@ -171,5 +174,51 @@ func TestLocalSpeakerSelection(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatal("extra uploads")
+	}
+}
+
+func TestLocalSpeechVoicePerRevision(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
+	defer cancel()
+	audio, err := pcm.PCM16WAV(make([]byte, 320), 16000, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	voices := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Voice, Language, Model string }
+		if r.URL.Path != "/v1/audio/speech" || r.Header.Get("Authorization") != "" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "loaded speech" || req.Language != "en-US" {
+			t.Error("wrong speech request")
+		}
+		voices <- req.Voice
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Write(audio)
+	}))
+	defer server.Close()
+	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", SpeechModel: "magpie-tts"}
+	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.SpeechModel}) {
+		t.Fatal("speech setup", err)
+	}
+	request := local.SpeechRequest{Voice: "John", Language: "en-US", Input: "fixture"}
+	for _, want := range []string{"2", "John"} {
+		f.SwappedVoices = want == "2"
+		e, err := local.Open(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.SynthesizeSpeech(ctx, request)
+		closeErr := e.Close()
+		if err != nil || closeErr != nil || !bytes.Equal(got, audio) {
+			t.Fatal("speech response", err, closeErr)
+		}
+		select {
+		case voice := <-voices:
+			if voice != want {
+				t.Errorf("voice %q, want %q", voice, want)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
 	}
 }
