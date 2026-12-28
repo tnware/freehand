@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +27,7 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 		{"no files", nil, 2},
 		{"setup with audio", []string{"-setup", "file.wav"}, 2},
 		{"backend without setup", []string{"-backend", "cuda", "file.wav"}, 2},
+		{"unknown backend", []string{"-backend", "typo", "-setup"}, 2},
 		{"empty backend", []string{"-backend=", "-setup"}, 2},
 		{"cache without setup", []string{"-cache", data, "file.wav"}, 2},
 		{"empty cache must stay offline", []string{"-cache=", "-setup"}, 2},
@@ -168,5 +168,22 @@ func TestDiscovery(t *testing.T) {
 		if !slices.Equal(got, tc.ids) {
 			t.Errorf("%v: ids %v", tc.args, got)
 		}
+	}
+}
+
+func TestBackendDiscovery(t *testing.T) {
+	var out, diag bytes.Buffer
+	lookup := func(_ *managedruntime.Manager, r managedruntime.ProviderRequest) (managedruntime.BinaryOptions, error) {
+		return managedruntime.BinaryOptions{
+			Provider: r.Provider, Supported: true, RecommendedBackend: "cpu",
+			Options: []managedruntime.BinaryOption{{Backend: "cpu", Supported: true, Available: true}, {Backend: "cuda", Supported: true}},
+		}, nil
+	}
+	if code := discover("backends", []string{"-provider", "whisper-cpp"}, &out, &diag, lookup); code != 0 || diag.Len() > 0 {
+		t.Fatal(code, diag.String())
+	}
+	var got managedruntime.BinaryOptions
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Provider != "whisper-cpp" || got.RecommendedBackend != "cpu" || len(got.Options) != 2 || !got.Options[0].Available || got.Options[1].Available {
+		t.Fatal(got, err)
 	}
 }

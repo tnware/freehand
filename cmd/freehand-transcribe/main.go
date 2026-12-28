@@ -53,7 +53,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
 		case "providers", "models", "backends":
-			return discover(args[0], args[1:], stdout, stderr)
+			return discover(args[0], args[1:], stdout, stderr, (*managedruntime.Manager).BinaryOptions)
 		}
 	}
 	flags := flag.NewFlagSet("freehand-transcribe", flag.ContinueOnError)
@@ -70,8 +70,8 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	setup := flags.Bool("setup", false, "Install the engine and selected model, then exit")
 	var backend string
 	flags.Func("backend", "Setup only, choose a binary from backends", func(value string) error {
-		if value == "" {
-			return errors.New("backend is empty")
+		if !managedruntime.KnownBackend(value) {
+			return errors.New("unknown backend. Run freehand-transcribe backends -provider ID")
 		}
 		backend = value
 		return nil
@@ -136,6 +136,8 @@ func execute(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Cannot access runtime files. Check the data and cache paths, permissions and free space.")
 		case errors.Is(err, managedruntime.ErrDownload):
 			fmt.Fprintln(stderr, "The download server rejected the request. Check connectivity or supply an offline cache.")
+		case errors.Is(err, managedruntime.ErrUnsupported) && backend != "":
+			fmt.Fprintln(stderr, "The selected backend is unavailable for this provider on this platform.")
 		case errors.Is(err, managedruntime.ErrUnsupported):
 			fmt.Fprintln(stderr, managedruntime.ErrUnsupported)
 		case errors.Is(err, managedruntime.ErrInstallationInUse):
@@ -146,6 +148,9 @@ func execute(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, missing)
 		default:
 			fmt.Fprintln(stderr, err)
+		}
+		if backend != "" && ctx.Err() == nil {
+			fmt.Fprintln(stderr, "To check backend choices, run freehand-transcribe backends -provider", *provider)
 		}
 		return 1
 	}

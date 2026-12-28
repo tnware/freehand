@@ -54,7 +54,7 @@ type backendInstaller interface {
 }
 
 func (s *worker) InstallBackend(backend string) (*OperationHandle, error) {
-	if !knownBackend(backend) {
+	if !KnownBackend(backend) {
 		return nil, errors.New("choose a supported runtime binary")
 	}
 	a, ok := s.adapter.(backendInstaller)

@@ -32,6 +32,9 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if err = o.Validate(); err != nil {
 		return err
 	}
+	if s.Backend != "" && !managedruntime.KnownBackend(s.Backend) {
+		return errors.New("choose a supported runtime binary")
+	}
 	i := o.instance()
 	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}, OpenArtifact: s.OpenArtifact})
 	defer func() { err = errors.Join(err, m.Close()) }()

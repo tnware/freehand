@@ -76,7 +76,7 @@ func (m *Manager) InstallBackend(r BackendRequest) error {
 
 // BeginInstallBackend starts [Manager.InstallBackend] and returns its own completion handle.
 func (m *Manager) BeginInstallBackend(r BackendRequest) (*OperationHandle, error) {
-	if !knownBackend(r.Backend) {
+	if !KnownBackend(r.Backend) {
 		return nil, errors.New("choose a supported runtime binary")
 	}
 	return m.install(r.InstanceID, func(w *worker) (*OperationHandle, error) { return w.InstallBackend(r.Backend) })

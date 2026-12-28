@@ -12,9 +12,11 @@ import (
 	"go.tnw.sh/freehand/managedruntime"
 )
 
+type lookupBackends func(*managedruntime.Manager, managedruntime.ProviderRequest) (managedruntime.BinaryOptions, error)
+
 // Discovery never supplies an inventory or directory, even on a host with
 // installed models. Only backends needs a live manager for driver metadata.
-func discover(command string, args []string, out, diag io.Writer) (code int) {
+func discover(command string, args []string, out, diag io.Writer, lookup lookupBackends) (code int) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(diag)
 	var provider string
@@ -48,7 +50,7 @@ func discover(command string, args []string, out, diag io.Writer) (code int) {
 				fmt.Fprintln(diag, err)
 				return 1
 			}
-			options, err := m.BinaryOptions(managedruntime.ProviderRequest{Provider: p.ID})
+			options, err := lookup(m, managedruntime.ProviderRequest{Provider: p.ID})
 			if err != nil {
 				fmt.Fprintln(diag, err)
 				return 1

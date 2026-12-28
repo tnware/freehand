@@ -60,7 +60,9 @@ type binaryHost struct {
 	osVersion uint32
 }
 
-func knownBackend(backend string) bool {
+// KnownBackend reports whether a backend name is valid. Use [Manager.BinaryOptions]
+// to check availability for a particular provider and host.
+func KnownBackend(backend string) bool {
 	switch backend {
 	case "cpu", "cuda", "metal", "vulkan":
 		return true
