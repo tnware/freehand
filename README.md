@@ -160,7 +160,15 @@ Every program that uses this package must call `managedruntime.RunSupervisor` at
 
 ## Batch transcription command
 
-The [freehand-transcribe command](cmd/freehand-transcribe) uses only public library APIs. On Windows x64, run setup once, then transcribe multiple files using one process.
+The [freehand-transcribe command](cmd/freehand-transcribe) uses only public library APIs. Discover the catalog without an installation or model execution. Each command prints JSON Lines. The first two list providers and file transcription models, including entries unsupported on this host. The third checks host binary and driver availability.
+
+```sh
+freehand-transcribe providers
+freehand-transcribe models -provider llama-cpp
+freehand-transcribe backends -provider llama-cpp
+```
+
+Use `models` alone to see all providers' file models. To choose a binary explicitly, add `-backend ID` to `-setup`. On Windows x64, run setup once, then transcribe multiple files using one process.
 
 ```powershell
 $data = Join-Path $env:LOCALAPPDATA 'FreehandBatch'

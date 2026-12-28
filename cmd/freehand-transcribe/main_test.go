@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +28,8 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 		{"help", []string{"-help"}, 0},
 		{"no files", nil, 2},
 		{"setup with audio", []string{"-setup", "file.wav"}, 2},
+		{"backend without setup", []string{"-backend", "cuda", "file.wav"}, 2},
+		{"empty backend", []string{"-backend=", "-setup"}, 2},
 		{"cache without setup", []string{"-cache", data, "file.wav"}, 2},
 		{"empty cache must stay offline", []string{"-cache=", "-setup"}, 2},
 		{"wrong role", []string{"-provider", "llama-cpp", "-model", "s1-mini", "-setup"}, 2},
@@ -152,6 +155,45 @@ func TestTranscribeWritesOnlyCompletedResults(t *testing.T) {
 		var got map[string]string
 		if err := json.Unmarshal([]byte(lines[n]), &got); err != nil || got["file"] != filepath.Join(dir, base) || got["text"] != "first\nsecond" {
 			t.Fatalf("line %d: %v %v", n, got, err)
+		}
+	}
+}
+
+func TestDiscovery(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want int
+		ids  []string
+	}{
+		{[]string{"providers"}, 0, []string{"llama-cpp", "nemo-speech-cpp", "whisper-cpp"}},
+		{[]string{"models", "-provider", "llama-cpp"}, 0, []string{"qwen3-asr-0.6b", "qwen3-asr-1.7b"}},
+		{[]string{"models", "-provider", "nemo-speech-cpp"}, 0, []string{"nemotron-3.5", "parakeet-tdt"}},
+		{[]string{"backends"}, 2, nil},
+		{[]string{"models", "-provider", "unknown"}, 2, nil},
+		{[]string{"models", "-setup"}, 2, nil},
+	} {
+		var out, diag bytes.Buffer
+		if code := execute(tc.args, &out, &diag); code != tc.want {
+			t.Fatalf("%v: exit %d", tc.args, code)
+		}
+		var got []string
+		for line := range strings.Lines(out.String()) {
+			var e entry
+			if err := json.Unmarshal([]byte(line), &e); err != nil {
+				t.Fatal(err)
+			}
+			if tc.args[0] == "providers" {
+				got = append(got, string(e.Provider))
+			} else {
+				if string(e.Provider) != tc.args[2] {
+					t.Fatal(e)
+				}
+				got = append(got, e.Model)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.ids) {
+			t.Errorf("%v: ids %v", tc.args, got)
 		}
 	}
 }

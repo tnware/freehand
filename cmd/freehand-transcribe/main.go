@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,17 +50,32 @@ func runtimeFileFailure(err error) bool {
 }
 
 func execute(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "providers", "models", "backends":
+			return discover(args[0], args[1:], stdout, stderr)
+		}
+	}
 	flags := flag.NewFlagSet("freehand-transcribe", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: freehand-transcribe -data DIR -provider ID -model ID [-setup [-cache DIR] | AUDIO ...]")
+		fmt.Fprintln(stderr, "Usage: freehand-transcribe -data DIR -provider ID -model ID [-setup [-cache DIR] [-backend ID] | AUDIO ...]")
+		fmt.Fprintln(stderr, "       freehand-transcribe providers | models [-provider ID] | backends -provider ID")
 		flags.PrintDefaults()
 	}
 	data := flags.String("data", "", "Absolute data directory for exclusive use by this command")
-	provider := flags.String("provider", "", "Transcription provider (whisper-cpp or nemo-speech-cpp)")
+	provider := flags.String("provider", "", "Transcription provider (whisper-cpp, nemo-speech-cpp or llama-cpp)")
 	model := flags.String("model", "", "Qualified catalog model ID")
 	id := flags.String("instance", "", "Installation ID (defaults to the provider ID)")
 	setup := flags.Bool("setup", false, "Install the engine and selected model, then exit")
+	var backend string
+	flags.Func("backend", "Setup only, choose a binary from backends", func(value string) error {
+		if value == "" {
+			return errors.New("backend is empty")
+		}
+		backend = value
+		return nil
+	})
 	var cache string
 	flags.Func("cache", "Offline setup only, read files named by SHA-256 from this `directory`", func(dir string) error {
 		if dir == "" {
@@ -78,7 +92,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	hasFiles := flags.NArg() > 0
-	if !filepath.IsAbs(*data) || *timeout <= 0 || *setup == hasFiles || (cache != "" && !*setup) {
+	if !filepath.IsAbs(*data) || *timeout <= 0 || *setup == hasFiles || ((cache != "" || backend != "") && !*setup) {
 		flags.Usage()
 		return 2
 	}
@@ -90,7 +104,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 		Model: *model, AutoStart: !*setup,
 	}
 	if _, err := managedruntime.Qualify(i.Provider, i.Model, compatibility.Transcription); err != nil || managedruntime.ValidateInstance(i) != nil {
-		fmt.Fprintln(stderr, "Choose a valid instance, transcription provider and qualified model.")
+		fmt.Fprintln(stderr, "Choose a valid instance, provider and file model. Run freehand-transcribe models.")
 		return 2
 	}
 	options := managedruntime.ManagerOptions{Directory: *data, Instances: []managedruntime.Instance{i}}
@@ -110,7 +124,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	ctx, cancel := context.WithTimeout(host, *timeout)
 	defer cancel()
-	if err := run(ctx, options, i, flags.Args(), stdout); err != nil {
+	if err := run(ctx, options, i, backend, flags.Args(), stdout); err != nil {
 		missing, cacheMissed := errors.AsType[*cacheMiss](err)
 		_, dnsFailed := errors.AsType[*net.DNSError](err)
 		switch {
@@ -142,14 +156,14 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func run(ctx context.Context, options managedruntime.ManagerOptions, i managedruntime.Instance, files []string, out io.Writer) (result error) {
+func run(ctx context.Context, options managedruntime.ManagerOptions, i managedruntime.Instance, backend string, files []string, out io.Writer) (result error) {
 	manager := managedruntime.NewManager(options)
 	defer func() { result = errors.Join(result, manager.Close()) }()
 	if err := manager.Initialize(ctx); err != nil {
 		return err
 	}
 	if len(files) == 0 {
-		return setup(ctx, manager, i)
+		return setup(ctx, manager, i, backend)
 	}
 	if _, err := manager.WaitReady(ctx, i, compatibility.Transcription); err != nil {
 		return err
@@ -168,7 +182,7 @@ func run(ctx context.Context, options managedruntime.ManagerOptions, i managedru
 	return nil
 }
 
-func setup(ctx context.Context, m *managedruntime.Manager, i managedruntime.Instance) error {
+func setup(ctx context.Context, m *managedruntime.Manager, i managedruntime.Instance, backend string) error {
 	wait := func() error {
 		_, err := m.WaitOperation(ctx, i.ID, 0)
 		return err
@@ -177,7 +191,13 @@ func setup(ctx context.Context, m *managedruntime.Manager, i managedruntime.Inst
 	if err := wait(); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
 		return fmt.Errorf("inspect: %w", err)
 	}
-	if err := m.Install(managedruntime.InstanceRequest{InstanceID: i.ID}); err != nil {
+	var err error
+	if backend == "" {
+		err = m.Install(managedruntime.InstanceRequest{InstanceID: i.ID})
+	} else {
+		err = m.InstallBackend(managedruntime.BackendRequest{InstanceID: i.ID, Backend: backend})
+	}
+	if err != nil {
 		return err
 	}
 	if err := wait(); err != nil {
@@ -212,13 +232,8 @@ func transcribe(ctx context.Context, client *inference.Client, ep managedruntime
 	if err != nil {
 		return err
 	}
-	line, err := json.Marshal(struct {
+	return writeLine(out, struct {
 		File string `json:"file"`
 		Text string `json:"text"`
 	}{name, res.Text})
-	if err != nil {
-		return errors.New("cannot encode transcript")
-	}
-	_, err = out.Write(append(line, '\n'))
-	return err
 }
