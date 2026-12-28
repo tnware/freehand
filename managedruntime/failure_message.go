@@ -10,6 +10,10 @@ import (
 // the cause, which can carry private paths or peer content.
 func failureMessage(phase string, err error) string {
 	switch {
+	case errors.Is(err, ErrNotInstalled):
+		return ErrNotInstalled.Error()
+	case errors.Is(err, ErrSupervisorRequired):
+		return ErrSupervisorRequired.Error()
 	case errors.Is(err, ErrInstallationInUse):
 		return ErrInstallationInUse.Error()
 	case errors.Is(err, errProviderRunning):
