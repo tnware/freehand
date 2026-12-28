@@ -2,17 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
+
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/inference"
 	"go.tnw.sh/freehand/managedruntime"
 )
@@ -106,46 +105,20 @@ func TestOfflineAndUninstalled(t *testing.T) {
 }
 
 func TestTranscribeWritesOnlyCompletedResults(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/inference" || r.Method != "POST" || r.Header.Get("Authorization") != "" {
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-		if err := r.ParseMultipartForm(1 << 20); err != nil {
-			t.Error(err)
-			return
-		}
-		f, h, err := r.FormFile("file")
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer f.Close()
-		if h.Filename == "reject.wav" {
-			http.Error(w, "private server response", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"text":"first\nsecond"}`))
-	}))
-	defer server.Close()
-	contract, err := managedruntime.Qualify(managedruntime.WhisperCPP, "tiny.en", compatibility.Transcription)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ep := managedruntime.ResolvedEndpoint{BaseURL: server.URL, Model: "tiny.en", Contract: contract}
-	client := inference.New()
-	defer client.CloseIdleConnections()
 	var out bytes.Buffer
 	dir := t.TempDir()
-	for _, base := range []string{"one.wav", "two.wav", "reject.wav"} {
-		name := filepath.Join(dir, base)
-		if err := os.WriteFile(name, []byte("fixture"), 0600); err != nil {
-			t.Fatal(err)
+	files := []string{filepath.Join(dir, "one.wav"), filepath.Join(dir, "two.wav"), "reject.wav", "skipped.wav"}
+	failed := errors.New("fixture")
+	calls := 0
+	err := batch(t.Context(), func(ctx context.Context, name string) (inference.TranscriptionResult, error) {
+		calls++
+		if name == "reject.wav" {
+			return inference.TranscriptionResult{Text: "partial"}, failed
 		}
-		err := transcribe(t.Context(), client, ep, name, &out)
-		if (err != nil) != (base == "reject.wav") {
-			t.Fatalf("unexpected transcription result: %v", err)
-		}
+		return inference.TranscriptionResult{Text: "first\nsecond"}, nil
+	}, files, &out)
+	if !errors.Is(err, failed) || calls != 3 {
+		t.Fatalf("batch: %v, calls %d", err, calls)
 	}
 	lines := strings.Split(out.String(), "\n")
 	if len(lines) != 3 || lines[2] != "" {

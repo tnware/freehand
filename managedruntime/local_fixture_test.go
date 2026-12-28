@@ -1,0 +1,80 @@
+package managedruntime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+
+	"go.tnw.sh/freehand/managedruntime/internal/artifact"
+)
+
+// LocalFixture replaces only the provider adapter for tests of public
+// callers. Manager admission, locking, endpoint leases and HTTP stay real.
+type LocalFixture struct {
+	nemoProvider
+	workerAdapter
+	BaseURL      string
+	Launches     int
+	Downloads    []string
+	Backend      string
+	StartEntered chan struct{}
+}
+
+func LocalProviderFixture(t *testing.T, base string) *LocalFixture {
+	t.Helper()
+	f := &LocalFixture{BaseURL: base}
+	original := providers[NeMoSpeechCPP]
+	providers[NeMoSpeechCPP] = f
+	t.Cleanup(func() { providers[NeMoSpeechCPP] = original })
+	return f
+}
+
+func (f *LocalFixture) descriptor() ProviderDescriptor {
+	d := f.nemoProvider.descriptor()
+	d.Supported = true
+	return d
+}
+
+func (f *LocalFixture) newAdapter(root string, source artifact.Source) runtimeAdapter {
+	return f
+}
+
+func (f *LocalFixture) Inspect(ctx context.Context) (string, []Model, error) {
+	if !f.installed {
+		return "", nil, os.ErrNotExist
+	}
+	var models []Model
+	for _, id := range f.Downloads {
+		models = append(models, Model{ID: id, Installed: true})
+	}
+	return f.Backend, models, nil
+}
+
+func (f *LocalFixture) InstallBackend(ctx context.Context, backend string, progress func(float64)) (string, error) {
+	f.Backend = backend
+	f.installed = true
+	return backend, nil
+}
+
+func (f *LocalFixture) Pull(ctx context.Context, id string, _ func(AcquisitionProgress)) error {
+	if !f.installed {
+		return errors.New("model before engine")
+	}
+	f.Downloads = append(f.Downloads, id)
+	return nil
+}
+
+func (f *LocalFixture) startConfigured(ctx context.Context, cfg workerConfig) (processHandle, runtimeEndpoint, error) {
+	f.Launches++
+	if f.StartEntered != nil {
+		close(f.StartEntered)
+		<-ctx.Done()
+		return nil, runtimeEndpoint{}, ctx.Err()
+	}
+	p, ep, err := f.workerAdapter.Start(ctx, cfg.Model)
+	ep.BaseURL = f.BaseURL
+	return p, ep, err
+}
+
+func (f *LocalFixture) Exit() { f.process.Kill() }

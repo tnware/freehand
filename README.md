@@ -31,6 +31,7 @@ Go starts a local documentation server and may download the renderer on first us
 | [`inference`](https://pkg.go.dev/go.tnw.sh/freehand/inference) | Transcribe files, request speaker activity, synthesize speech, send chat requests, or discover models and voices. |
 | [`diarization`](https://pkg.go.dev/go.tnw.sh/freehand/diarization) | Align timed transcripts with speaker activity, correct turns, and format the result offline. |
 | [`realtime`](https://pkg.go.dev/go.tnw.sh/freehand/realtime) | Stream live audio and receive provisional and final transcripts. |
+| [`local`](https://pkg.go.dev/go.tnw.sh/freehand/local) | Set up a selected installation and transcribe files with one owned process. |
 | [`managedruntime`](https://pkg.go.dev/go.tnw.sh/freehand/managedruntime) | Install engines, acquire models, and start and stop local servers. |
 | [`compatibility`](https://pkg.go.dev/go.tnw.sh/freehand/compatibility) | Check which operations and options a server protocol supports. |
 | [`modelprofile`](https://pkg.go.dev/go.tnw.sh/freehand/modelprofile) | Check how a model works with the selected server and operation. |
@@ -156,7 +157,40 @@ The optional S1-mini helper in `modelprofile` owns only the trained system instr
 | llama.cpp | Transcription, realtime, cleanup | Yes | 13.3 or later |
 | whisper.cpp | Transcription | Yes | No |
 
-Every program that uses this package must call `managedruntime.RunSupervisor` at the start of `main`. The [local engine guide](managedruntime/README.md) shows how, and covers setup, updates, offline files, shared use and each engine's hardware support.
+Use `go get go.tnw.sh/freehand/local` for a single local installation. Every executable using `local` or `managedruntime` must put this dispatch at the start of `main`, before parsing flags or starting application services.
+
+```go
+if code, handled := managedruntime.RunSupervisor(os.Args); handled {
+    os.Exit(code)
+}
+```
+
+The following function uses an absolute, host-owned data directory and a model explicitly selected by the application. Call it once with `setup` enabled to install the pinned engine and model. Later calls with `setup` disabled start offline. For a batch, keep the engine open across requests.
+
+```go
+func transcribe(ctx context.Context, dir, path string, setup bool) (text string, err error) {
+    opts := local.Options{
+        Directory: dir, Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt",
+    }
+    if setup {
+        return "", local.Install(ctx, opts)
+    }
+    engine, err := local.Open(ctx, opts)
+    if err != nil {
+        return "", err
+    }
+    defer func() { err = errors.Join(err, engine.Close()) }()
+    result, err := engine.TranscribeFile(ctx, path)
+    if err != nil {
+        return "", err
+    }
+    return result.Text, nil
+}
+```
+
+`Open` uses its context for startup. Each request takes its own context. `Close` cancels active requests and stops the engine. A missing installation matches `managedruntime.ErrNotInstalled`. Use `local.Installer{Backend: "cpu", OpenArtifact: source}.Install(ctx, opts)` to choose the binary or supply an offline source. Use the same directory and instance ID for setup and use. The ID defaults to the provider ID.
+
+Use `managedruntime` directly for dynamic inventory, progress callbacks or a different inference client. The [local engine guide](managedruntime/README.md) covers setup, updates, offline files, shared use and each engine's hardware support.
 
 ## Batch transcription command
 

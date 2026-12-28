@@ -1,0 +1,128 @@
+// Package local provisions and runs one explicitly selected local speech
+// engine. Call managedruntime.RunSupervisor at the beginning of main.
+// Use Install in a separate setup action, then Open for offline use.
+// The caller owns the data directory and must close each engine.
+package local
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"path/filepath"
+	"sync"
+
+	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/managedruntime"
+)
+
+// Options selects the same installation and models for [Install] and [Open].
+type Options struct {
+	// Directory is an absolute, host-owned data directory.
+	Directory string
+	// Provider selects an engine, for example managedruntime.NeMoSpeechCPP.
+	Provider managedruntime.ProviderID
+	// Model is a file transcription model ID from the provider's catalog.
+	Model string
+	// InstanceID defaults to the provider ID, as in freehand-transcribe.
+	// Preserve this value when reusing an installation.
+	InstanceID string
+}
+
+func (o Options) instance() managedruntime.Instance {
+	id := o.InstanceID
+	if id == "" {
+		id = string(o.Provider)
+	}
+	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model}
+}
+
+// Validate checks the selection and absolute path without accessing storage.
+// It does not check platform support or installation status.
+func (o Options) Validate() error {
+	if !filepath.IsAbs(o.Directory) {
+		return managedruntime.ErrUnsafePath
+	}
+	_, err := managedruntime.QualifyInstance(o.instance(), compatibility.Transcription)
+	return err
+}
+
+// Engine owns one running installation and its HTTP connection pool.
+// Use [Open] to construct it. Do not copy an Engine.
+type Engine struct {
+	manager   *managedruntime.Manager
+	instance  managedruntime.Instance
+	client    *inference.Client
+	lifetime  context.Context
+	cancel    context.CancelFunc
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// Open starts the installed selection and waits for readiness. It never
+// downloads or upgrades anything. Missing files match managedruntime.ErrNotInstalled.
+// ctx bounds startup only. After success the caller must call [Engine.Close].
+func Open(ctx context.Context, o Options) (*Engine, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := o.Validate(); err != nil {
+		return nil, err
+	}
+	i := o.instance()
+	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}})
+	life, cancel := context.WithCancel(context.Background())
+	if err := start(ctx, life, m, i); err != nil {
+		cancel()
+		return nil, errors.Join(err, m.Close())
+	}
+	return &Engine{manager: m, instance: i, client: inference.New(), lifetime: life, cancel: cancel}, nil
+}
+
+func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntime.Instance) error {
+	if err := m.Initialize(life); err != nil {
+		return err
+	}
+	// No other controller can change this private manager. Explicit Start
+	// distinguishes a missing installation from an unavailable endpoint.
+	if _, err := m.WaitOperation(ctx, i.ID, 0); err != nil {
+		return err
+	}
+	if err := m.Start(managedruntime.InstanceRequest{InstanceID: i.ID}); err != nil {
+		return err
+	}
+	_, err := m.WaitReady(ctx, i, compatibility.Transcription)
+	return err
+}
+
+// Close cancels active requests, shuts down the server and releases the
+// installation after the child exits. Concurrent and repeated calls are safe.
+func (e *Engine) Close() error {
+	e.closeOnce.Do(func() {
+		e.cancel()
+		e.client.CloseIdleConnections()
+		e.closeErr = e.manager.Close()
+	})
+	return e.closeErr
+}
+
+func (e *Engine) resolve(role compatibility.Role) (managedruntime.ResolvedEndpoint, error) {
+	if e.lifetime.Err() != nil {
+		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
+	}
+	ep, err := e.manager.ResolveFor(e.instance, role)
+	if err != nil {
+		return managedruntime.ResolvedEndpoint{}, err
+	}
+	u, err := url.Parse(ep.BaseURL)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil {
+		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
+	}
+	return ep, nil
+}
+
+func (e *Engine) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(e.lifetime, cancel)
+	return ctx, func() { stop(); cancel() }
+}

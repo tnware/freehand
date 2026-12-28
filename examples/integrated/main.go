@@ -13,8 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tnw.sh/freehand/compatibility"
-	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/local"
 	"go.tnw.sh/freehand/managedruntime"
 )
 
@@ -39,26 +38,16 @@ func run() (result error) {
 	if !filepath.IsAbs(*data) || *provider == "" || *model == "" || *audio == "" {
 		return errors.New("provide an absolute -data, -provider, -model, and -audio for one explicit transcription")
 	}
-	instance := managedruntime.Instance{ID: *id, Name: "Example runtime", Provider: managedruntime.ProviderID(*provider), Model: *model}
-	if err := managedruntime.ValidateInstance(instance); err != nil {
-		return errors.New("runtime selection is not qualified")
+	options := local.Options{Directory: *data, InstanceID: *id, Provider: managedruntime.ProviderID(*provider), Model: *model}
+	info, err := os.Stat(*audio)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return errors.New("selected audio must be a nonempty regular file")
 	}
-	if _, err := managedruntime.Qualify(instance.Provider, instance.Model, compatibility.Transcription); err != nil {
-		return errors.New("selected model does not support transcription")
-	}
-	file, err := os.Open(*audio)
-	if err != nil {
-		return errors.New("could not open the selected audio file")
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return errors.New("selected audio must be a regular file")
-	}
-
+	var fileOptions local.FileOptions
 	var want string
 	if *expect != "" {
-		if info.Size() <= 0 || info.Size() > 8<<20 {
+		fileOptions.MaxBytes = 8 << 20
+		if info.Size() > fileOptions.MaxBytes {
 			return errors.New("qualification requires a nonempty recording up to 8 MiB")
 		}
 		f, err := os.Open(*expect)
@@ -76,33 +65,15 @@ func run() (result error) {
 	defer stop()
 	ctx, cancel := context.WithTimeout(host, 5*time.Minute)
 	defer cancel()
-	manager := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: *data, Instances: []managedruntime.Instance{instance}})
-	defer func() { result = errors.Join(result, manager.Close()) }()
-	if err := manager.Initialize(ctx); err != nil {
-		return errors.New("runtime manager initialization failed")
-	}
-	if _, err := manager.WaitOperation(ctx, instance.ID, 0); err != nil {
-		return fmt.Errorf("inspect runtime: %w", err)
-	}
-	if err := manager.Start(managedruntime.InstanceRequest{InstanceID: instance.ID}); err != nil {
-		return errors.New("runtime start was not admitted; this example requires an installed engine and model")
-	}
-	endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
+	engine, err := local.Open(ctx, options)
 	if errors.Is(err, managedruntime.ErrNotInstalled) {
 		return errors.New("the engine or model is not installed. Use the same -data, -instance, -provider and -model as during setup")
 	}
 	if err != nil {
 		return err
 	}
-	client := inference.New()
-	defer client.CloseIdleConnections()
-	// Managed endpoints receive no remote credential or custom headers.
-	transcript, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
-		Endpoint: inference.Endpoint{BaseURL: endpoint.BaseURL, AllowInsecureHTTP: true},
-		Model:    endpoint.Model, Filename: filepath.Base(*audio), Size: info.Size(), Reader: file,
-		CompatibilityProfile: endpoint.Contract.CompatibilityProfile,
-		ModelProfile:         endpoint.Contract.ModelProfile,
-	})
+	defer func() { result = errors.Join(result, engine.Close()) }()
+	transcript, err := engine.TranscribeFileWithOptions(ctx, *audio, fileOptions)
 	if err != nil {
 		return fmt.Errorf("transcribe: %w", err)
 	}

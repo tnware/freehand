@@ -1,0 +1,70 @@
+package local
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"go.tnw.sh/freehand/managedruntime"
+)
+
+// Installer customizes explicit setup. The zero value uses the provider's
+// default binary selection and official download sources.
+type Installer struct {
+	// Backend selects a specific binary, such as "cpu" or "cuda".
+	Backend string
+	// OpenArtifact supplies pinned bytes, for example from an offline cache.
+	// The manager verifies the data. A missing file never triggers a network fallback.
+	OpenArtifact func(context.Context, managedruntime.ArtifactRequest) (io.ReadCloser, error)
+}
+
+// Install installs or repairs the engine and acquires the selected model.
+// It waits for verification and stops without starting an inference server.
+func Install(ctx context.Context, o Options) error { return (Installer{}).Install(ctx, o) }
+
+// Install performs [Install] with the specified binary and artifact source.
+// Canceling ctx stops the owned work. Setup may upgrade an older installation.
+func (s Installer) Install(ctx context.Context, o Options) (err error) {
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = o.Validate(); err != nil {
+		return err
+	}
+	i := o.instance()
+	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}, OpenArtifact: s.OpenArtifact})
+	defer func() { err = errors.Join(err, m.Close()) }()
+	if err = m.Initialize(ctx); err != nil {
+		return err
+	}
+	if _, err = m.WaitOperation(ctx, i.ID, 0); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
+		return fmt.Errorf("inspect: %w", err)
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	var op *managedruntime.OperationHandle
+	if s.Backend == "" {
+		op, err = m.BeginInstall(managedruntime.InstanceRequest{InstanceID: i.ID})
+	} else {
+		op, err = m.BeginInstallBackend(managedruntime.BackendRequest{InstanceID: i.ID, Backend: s.Backend})
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("install: %w", err)
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	op, err = m.BeginDownloadModel(managedruntime.ModelRequest{InstanceID: i.ID, Model: i.Model})
+	if err != nil {
+		return err
+	}
+	if _, err = op.Wait(ctx); err != nil {
+		return fmt.Errorf("download model: %w", err)
+	}
+	return nil
+}

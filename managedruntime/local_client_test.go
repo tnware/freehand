@@ -1,0 +1,132 @@
+package managedruntime_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync/atomic"
+	"testing"
+
+	"go.tnw.sh/freehand/internal/testwait"
+	"go.tnw.sh/freehand/local"
+	"go.tnw.sh/freehand/managedruntime"
+)
+
+func TestLocalFileLifecycle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
+	var requests atomic.Int32
+	entered := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/transcriptions" || r.Method != "POST" || r.Header.Get("Authorization") != "" || r.FormValue("model") != "" {
+			t.Error("wrong managed request")
+		}
+		file, h, err := r.FormFile("file")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		file.Close()
+		if h.Filename != "audio.wav" {
+			t.Error("unexpected filename")
+		}
+		if requests.Add(1) == 3 {
+			close(entered)
+			select {
+			case <-r.Context().Done():
+			case <-ctx.Done():
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"text":"fixture"}`))
+	}))
+	defer server.Close()
+	defer cancel()
+	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
+	if e, err := local.Open(ctx, o); e != nil || !errors.Is(err, managedruntime.ErrNotInstalled) || len(f.Downloads) != 0 || f.Launches != 0 {
+		t.Fatal("implicit setup", err)
+	}
+	if err := (local.Installer{Backend: "cpu"}).Install(ctx, o); err != nil || f.Backend != "cpu" || !slices.Equal(f.Downloads, []string{o.Model}) || f.Launches != 0 {
+		t.Fatal("setup", err)
+	}
+
+	f.StartEntered = make(chan struct{})
+	aborted, abort := context.WithCancel(ctx)
+	go func() {
+		select {
+		case <-f.StartEntered:
+			abort()
+		case <-ctx.Done():
+		}
+	}()
+	if e, err := local.Open(aborted, o); e != nil || !errors.Is(err, context.Canceled) {
+		t.Fatal("canceled startup", err)
+	}
+	abort()
+	f.StartEntered = nil
+	startup, stop := context.WithCancel(ctx)
+	engine, err := local.Open(startup, o)
+	stop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	byID := o
+	byID.InstanceID = string(o.Provider)
+	if _, err := local.Open(ctx, byID); !errors.Is(err, managedruntime.ErrInstallationInUse) {
+		t.Fatal("installation identity", err)
+	}
+	path := filepath.Join(t.TempDir(), "audio.wav")
+	if err := os.WriteFile(path, []byte("sample"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.TranscribeFileWithOptions(ctx, path, local.FileOptions{MaxBytes: 2}); err == nil {
+		t.Fatal("accepted oversized fixture")
+	}
+	if _, err := engine.TranscribeFile(startup, path); !errors.Is(err, context.Canceled) {
+		t.Fatal("canceled request", err)
+	}
+	for range 2 {
+		if res, err := engine.TranscribeFile(ctx, path); err != nil || res.Text != "fixture" {
+			t.Fatal("transcription", err)
+		}
+	}
+	if f.Launches != 2 || requests.Load() != 2 {
+		t.Fatal("did not reuse the server")
+	}
+	done := make(chan error, 1)
+	go func() { _, err := engine.TranscribeFile(ctx, path); done <- err }()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("shutdown accepted partial result")
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, err := engine.TranscribeFile(ctx, path); !errors.Is(err, managedruntime.ErrNotReady) {
+		t.Fatal("closed engine", err)
+	}
+	next, err := local.Open(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	f.Exit()
+	if _, err := next.TranscribeFile(ctx, path); !errors.Is(err, managedruntime.ErrNotReady) {
+		t.Fatal("reused dead endpoint", err)
+	}
+}
