@@ -26,6 +26,7 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 		{"help", []string{"-help"}, 0},
 		{"no files", nil, 2},
 		{"empty provider", []string{"-provider=", "-setup"}, 2},
+		{"empty instance", []string{"-instance=", "-setup", "-cache", data}, 2},
 		{"empty directory", []string{"-data=", "-setup"}, 2},
 		{"missing model", []string{"-model=", "-setup"}, 2},
 		{"setup with audio", []string{"-setup", "file.wav"}, 2},
@@ -214,7 +215,11 @@ func TestUniqueFileModelSelection(t *testing.T) {
 }
 
 func TestBatchDefaultsUseDedicatedCache(t *testing.T) {
-	root := t.TempDir()
+	// Managed storage rejects symlinked ancestors, including /var on macOS.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"XDG_CACHE_HOME", "HOME", "LocalAppData"} {
 		t.Setenv(name, root)
 	}
@@ -222,15 +227,19 @@ func TestBatchDefaultsUseDedicatedCache(t *testing.T) {
 	if err != nil || !strings.HasPrefix(cache, root) {
 		t.Fatal("test cache is not isolated")
 	}
+	want := filepath.Join(cache, "freehand-transcribe")
+	if got := defaultDataDir(); got != want {
+		t.Fatalf("default directory %q, want %q", got, want)
+	}
 	var out, diag bytes.Buffer
-	if code := execute([]string{"-model", "tiny.en", "-setup", "-cache", t.TempDir()}, &out, &diag); code != 1 || out.Len() != 0 {
+	if code := execute([]string{"-model", "parakeet-tdt", "-setup", "-cache", t.TempDir()}, &out, &diag); code != 1 || out.Len() != 0 {
 		t.Fatalf("offline setup exit %d", code)
 	}
 	m := managedruntime.NewManager(managedruntime.ManagerOptions{})
 	defer m.Close()
 	for _, p := range m.Providers() {
-		if p.ID == managedruntime.WhisperCPP && p.Supported {
-			if _, err := os.Stat(filepath.Join(cache, "freehand-transcribe", "managed-runtimes", ".whisper-cpp.lock")); err != nil {
+		if p.ID == managedruntime.NeMoSpeechCPP && p.Supported {
+			if _, err := os.Stat(filepath.Join(want, "managed-runtimes", ".nemo-speech-cpp.lock")); err != nil {
 				t.Fatal(err)
 			}
 		}

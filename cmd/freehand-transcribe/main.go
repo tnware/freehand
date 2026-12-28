@@ -49,6 +49,14 @@ func runtimeFileFailure(err error) bool {
 	return ok && (fileErr.Op == "write" || fileErr.Op == "mkdir" || fileErr.Op == "open")
 }
 
+func defaultDataDir() string {
+	root, err := os.UserCacheDir()
+	if err != nil || !filepath.IsAbs(root) {
+		return ""
+	}
+	return filepath.Join(root, "freehand-transcribe")
+}
+
 func execute(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
@@ -100,7 +108,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	// must never redirect setup to another installation.
 	var empty bool
 	flags.Visit(func(f *flag.Flag) {
-		if (f.Name == "data" || f.Name == "provider") && f.Value.String() == "" {
+		if (f.Name == "data" || f.Name == "provider" || f.Name == "instance") && f.Value.String() == "" {
 			empty = true
 		}
 	})
@@ -109,12 +117,11 @@ func execute(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *data == "" {
-		root, err := os.UserCacheDir()
-		if err != nil || !filepath.IsAbs(root) {
+		*data = defaultDataDir()
+		if *data == "" {
 			fmt.Fprintln(stderr, "No user cache directory. Set -data to an absolute path.")
 			return 2
 		}
-		*data = filepath.Join(root, "freehand-transcribe")
 	}
 	options := local.Options{Directory: *data, InstanceID: *id, Provider: managedruntime.ProviderID(*provider), Model: *model}
 	manager := managedruntime.NewManager(managedruntime.ManagerOptions{})

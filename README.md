@@ -208,11 +208,11 @@ freehand-transcribe models -provider llama-cpp
 freehand-transcribe backends -provider llama-cpp
 ```
 
-Use `models` alone to see every provider's file models. Pass an exact model ID. If more than one provider offers that ID, also pass `-provider ID`. Setup and transcription use the same installation under `freehand-transcribe` in the operating system's user cache.
+Use `models` alone to see every provider's file models. Pass an exact model ID. If more than one provider offers that ID, also pass `-provider ID`. Setup and transcription use the same installation under `freehand-transcribe` in the operating system's user cache. This example uses NeMo on macOS or Windows x64.
 
 ```sh
-freehand-transcribe -model tiny.en -setup
-freehand-transcribe -model tiny.en recording.wav
+freehand-transcribe -model parakeet-tdt -setup
+freehand-transcribe -model parakeet-tdt recording.wav
 ```
 
 Use an absolute `-data` directory for persistent storage or to reuse an existing installation. Keep the same path on each call. To choose a binary explicitly, add `-backend ID` to `-setup`. On Windows x64, run setup once, then transcribe multiple files using one process.

@@ -7,7 +7,7 @@ What to change in your code when you move to a new version. [CHANGELOG.md](CHANG
 - Managers now allow several installations of a provider and have no default inventory cap. To keep the old limits, set `ManagerOptions{MaxInstances: 8, SingleInstancePerProvider: true}` alongside your existing options. Check the host limit before saving settings. `ValidateInstances` checks selections and unique IDs. Keep each ID stable to reuse its files. Existing copies with auto-start enabled can now run together unless you select the single-instance policy.
 - To require live dictation, set `local.Options.Realtime` for both setup and startup. Use `Engine.OpenRealtime` for each recording. The default still requires a file model.
 - Shared managers can use `ResolvedEndpoint.ValidateFor`, `local.RealtimeOptions.ForEndpoint` and `local.SpeechRequestFor`. Pass the original voice name to the speech helper and remove manual calls to `endpoint.Voice` on that path.
-- The batch command now accepts a unique file model ID without `-provider` and uses a dedicated user cache when `-data` is omitted. Continue passing your existing directory to reuse its files.
+- The batch command now accepts a unique file model ID without `-provider` and uses a dedicated user cache when `-data` is omitted. Continue passing your existing directory to reuse its files. Omit `-instance` to use the provider ID. An explicitly empty `-instance`, `-provider` or `-data` is rejected.
 
 ## 0.5.0
 
