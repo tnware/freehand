@@ -24,6 +24,9 @@ type Options struct {
 	Provider managedruntime.ProviderID
 	// Model is a file transcription model ID from the provider's catalog.
 	Model string
+	// DiarizationModel optionally selects a compatible NeMo speaker model.
+	// Selecting it does not request labels for every file.
+	DiarizationModel string
 	// InstanceID defaults to the provider ID, as in freehand-transcribe.
 	// Preserve this value when reusing an installation.
 	InstanceID string
@@ -34,7 +37,7 @@ func (o Options) instance() managedruntime.Instance {
 	if id == "" {
 		id = string(o.Provider)
 	}
-	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model}
+	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model, DiarizationModel: o.DiarizationModel}
 }
 
 // Validate checks the selection and absolute path without accessing storage.

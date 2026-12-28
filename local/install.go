@@ -19,7 +19,7 @@ type Installer struct {
 	OpenArtifact func(context.Context, managedruntime.ArtifactRequest) (io.ReadCloser, error)
 }
 
-// Install installs or repairs the engine and acquires the selected model.
+// Install installs or repairs the engine and acquires each selected model.
 // It waits for verification and stops without starting an inference server.
 func Install(ctx context.Context, o Options) error { return (Installer{}).Install(ctx, o) }
 
@@ -56,15 +56,20 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if _, err = op.Wait(ctx); err != nil {
 		return fmt.Errorf("install: %w", err)
 	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
-	op, err = m.BeginDownloadModel(managedruntime.ModelRequest{InstanceID: i.ID, Model: i.Model})
-	if err != nil {
-		return err
-	}
-	if _, err = op.Wait(ctx); err != nil {
-		return fmt.Errorf("download model: %w", err)
+	for _, id := range []string{i.Model, i.DiarizationModel} {
+		if id == "" {
+			continue
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		op, err = m.BeginDownloadModel(managedruntime.ModelRequest{InstanceID: i.ID, Model: id})
+		if err != nil {
+			return err
+		}
+		if _, err = op.Wait(ctx); err != nil {
+			return fmt.Errorf("download model: %w", err)
+		}
 	}
 	return nil
 }

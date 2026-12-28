@@ -10,9 +10,8 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/diarization"
-	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/local"
 	"go.tnw.sh/freehand/managedruntime"
 )
 
@@ -36,85 +35,21 @@ func run() (result error) {
 	if !filepath.IsAbs(*data) || *model == "" || *diarizer == "" || *setup == (*audio != "") {
 		return errors.New("provide an absolute -data, -model, -diarizer, and either -setup or -audio")
 	}
-	instance := managedruntime.Instance{
-		ID: "speakers", Name: "Speakers", Provider: managedruntime.NeMoSpeechCPP,
-		Model: *model, DiarizationModel: *diarizer, AutoStart: !*setup,
-	}
-	if err := managedruntime.ValidateInstance(instance); err != nil {
-		return err
-	}
+	opts := local.Options{Directory: *data, InstanceID: "speakers", Provider: managedruntime.NeMoSpeechCPP, Model: *model, DiarizationModel: *diarizer}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	manager := managedruntime.NewManager(managedruntime.ManagerOptions{
-		Directory: *data, Instances: []managedruntime.Instance{instance},
-	})
-	defer func() { result = errors.Join(result, manager.Close()) }()
-	if err := manager.Initialize(ctx); err != nil {
-		return err
-	}
 	if *setup {
-		return install(ctx, manager, instance)
+		return local.Install(ctx, opts)
 	}
-	endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
+	engine, err := local.Open(ctx, opts)
 	if errors.Is(err, managedruntime.ErrNotReady) || errors.Is(err, managedruntime.ErrNotInstalled) {
 		return errors.New("the runtime is not ready. Run -setup first with the same -data and models")
 	}
 	if err != nil {
 		return err
 	}
-	return transcribe(ctx, endpoint, *audio)
-}
-
-// Every download is a separate, explicit request. Wait for each to finish.
-func install(ctx context.Context, m *managedruntime.Manager, i managedruntime.Instance) error {
-	steps := []struct {
-		name  string
-		start func() error
-	}{
-		{"Inspect", func() error { return nil }}, // Initialize started this one.
-		{"Install engine", func() error { return m.Install(managedruntime.InstanceRequest{InstanceID: i.ID}) }},
-	}
-	for _, model := range []string{i.Model, i.DiarizationModel} {
-		steps = append(steps, struct {
-			name  string
-			start func() error
-		}{"Download " + model, func() error {
-			return m.DownloadModel(managedruntime.ModelRequest{InstanceID: i.ID, Model: model})
-		}})
-	}
-	for _, step := range steps {
-		err := step.start()
-		if err == nil {
-			_, err = m.WaitOperation(ctx, i.ID, 0)
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", step.name, err)
-		}
-		fmt.Fprintln(os.Stderr, step.name+": done")
-	}
-	return nil
-}
-
-func transcribe(ctx context.Context, endpoint managedruntime.ResolvedEndpoint, path string) error {
-	file, err := os.Open(path)
-	if err != nil {
-		return errors.New("could not open the recording")
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return errors.New("the recording must be a regular file")
-	}
-	client := inference.New()
-	defer client.CloseIdleConnections()
-	transcript, err := client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
-		Endpoint:             inference.Endpoint{BaseURL: endpoint.BaseURL, AllowInsecureHTTP: true},
-		CompatibilityProfile: endpoint.Contract.CompatibilityProfile,
-		ModelProfile:         endpoint.Contract.ModelProfile,
-		Model:                endpoint.Model,
-		Filename:             filepath.Base(path), Size: info.Size(), Reader: file,
-		Diarization: true,
-	})
+	defer func() { result = errors.Join(result, engine.Close()) }()
+	transcript, err := engine.TranscribeFileWithOptions(ctx, *audio, local.FileOptions{Diarization: true})
 	if err != nil {
 		return fmt.Errorf("transcribe: %w", err)
 	}

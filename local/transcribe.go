@@ -14,6 +14,9 @@ import (
 type FileOptions struct {
 	// MaxBytes optionally bounds the audio file size. Zero disables the limit.
 	MaxBytes int64
+	// Diarization requests speaker labels in the same upload. A successful
+	// transcription can still lack usable labels. Check the result's Diarization.
+	Diarization bool
 }
 
 // TranscribeFile streams a regular file to the running engine. The caller
@@ -51,9 +54,12 @@ func (e *Engine) TranscribeFileWithOptions(ctx context.Context, path string, opt
 	if err != nil {
 		return zero, err
 	}
+	if opts.Diarization && !ep.Contract.Behavior.Capabilities.FileDiarization {
+		return zero, &inference.Error{Kind: inference.KindInvalidSettings, Message: "speaker labels require a loaded companion"}
+	}
 	return e.client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
 		Endpoint: inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true},
 		Model:    ep.Model, CompatibilityProfile: ep.Contract.CompatibilityProfile, ModelProfile: ep.Contract.ModelProfile,
-		Reader: f, Size: info.Size(), Filename: filepath.Base(path),
+		Reader: f, Size: info.Size(), Filename: filepath.Base(path), Diarization: opts.Diarization,
 	})
 }

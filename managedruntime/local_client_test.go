@@ -85,6 +85,9 @@ func TestLocalFileLifecycle(t *testing.T) {
 	if err := os.WriteFile(path, []byte("sample"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := engine.TranscribeFileWithOptions(ctx, path, local.FileOptions{Diarization: true}); err == nil || requests.Load() != 0 {
+		t.Fatal("sent label request without a companion", err)
+	}
 	if _, err := engine.TranscribeFileWithOptions(ctx, path, local.FileOptions{MaxBytes: 2}); err == nil {
 		t.Fatal("accepted oversized fixture")
 	}
@@ -128,5 +131,45 @@ func TestLocalFileLifecycle(t *testing.T) {
 	f.Exit()
 	if _, err := next.TranscribeFile(ctx, path); !errors.Is(err, managedruntime.ErrNotReady) {
 		t.Fatal("reused dead endpoint", err)
+	}
+}
+
+func TestLocalSpeakerSelection(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("diarization") != "true" {
+			t.Error("labels not requested")
+		}
+		if calls.Add(1) == 1 {
+			w.Write([]byte(`{"text":"Ready","words":[{"word":"Ready","start":0,"end":0.5,"speaker":1}]}`))
+		} else {
+			w.Write([]byte(`{"text":"Ready"}`))
+		}
+	}))
+	defer server.Close()
+	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", DiarizationModel: "sortformer"}
+	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
+	defer cancel()
+	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.DiarizationModel}) {
+		t.Fatal("companion selection", err)
+	}
+	e, err := local.Open(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	path := filepath.Join(t.TempDir(), "audio.wav")
+	if err := os.WriteFile(path, []byte("sample"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		res, err := e.TranscribeFileWithOptions(ctx, path, local.FileOptions{Diarization: true})
+		if err != nil || res.Text != "Ready" || (res.Diarization != nil) != want {
+			t.Fatal("unexpected speaker result", err)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatal("extra uploads")
 	}
 }

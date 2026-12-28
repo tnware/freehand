@@ -74,6 +74,7 @@ func (f *LocalFixture) startConfigured(ctx context.Context, cfg workerConfig) (p
 	}
 	p, ep, err := f.workerAdapter.Start(ctx, cfg.Model)
 	ep.BaseURL = f.BaseURL
+	ep.FileDiarization = cfg.DiarizationModel != ""
 	return p, ep, err
 }
 

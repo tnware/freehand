@@ -132,6 +132,8 @@ times produce no new attribution. Existing labels are preserved.
   intact. Format `WordsOnly`, `WhoSpokeWhen` or `Combined` with optional
   timestamps. Clone before editing across ownership boundaries.
 
+With `local`, set `Options.DiarizationModel` before setup and opening. Use `engine.TranscribeFileWithOptions(ctx, path, local.FileOptions{Diarization: true})` for files that need labels. A missing companion rejects that request before upload. See the [speakers example](examples/speakers/main.go).
+
 For a managed NeMo instance, explicitly download one optional companion and
 select it as `Instance.DiarizationModel`. `nemotron-3-diarization` is
 recommended for new setups. `sortformer` remains available, and an existing
