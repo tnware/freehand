@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/tnware/freehand/compare/v0.4.0...v0.4.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* speak with the Magpie voice that was chosen ([#22](https://github.com/tnware/freehand/issues/22)) ([ef1e993](https://github.com/tnware/freehand/commit/ef1e9937c0d1ac8b7580f968407adbe82083fdbb))
+
 ## [0.4.0](https://github.com/tnware/freehand/compare/v0.3.0...v0.4.0) (2026-12-27)
 
 
