@@ -1,5 +1,7 @@
-// Package local provisions and runs one explicitly selected local speech
-// engine. Call managedruntime.RunSupervisor at the beginning of main.
+// Package local provisions and runs one explicitly selected speech engine.
+// Hosts sharing a manager can also use [SpeechRequestFor] and
+// [RealtimeOptions.ForEndpoint] without opening a second engine.
+// Call managedruntime.RunSupervisor at the beginning of main.
 // Use Install in a separate setup action, then Open for offline use.
 // The caller owns the data directory and must close each engine.
 // Use errors.Is and errors.As to classify failures. Unwrapped errors may

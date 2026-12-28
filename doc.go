@@ -36,9 +36,10 @@
 // # Running locally
 //
 // For a single installation, [go.tnw.sh/freehand/local] provides explicit
-// setup and file transcription. For multiple instances or a custom inference
-// client, [go.tnw.sh/freehand/managedruntime]
-// can install supported engines, acquire models, and start and stop instances.
+// setup, file transcription, speaker labels, live dictation and synthesis.
+// For multiple instances, [go.tnw.sh/freehand/managedruntime] can install
+// supported engines, acquire models, and start and stop instances. Use the
+// local package to prepare speech and realtime requests for those instances.
 // Both require managedruntime.RunSupervisor at the start of main, before parsing flags.
 // Applications connecting to an existing endpoint can skip runtime management.
 //

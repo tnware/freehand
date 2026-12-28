@@ -102,6 +102,10 @@ Return a fresh stream that honors cancellation. The manager closes it, enforces 
 
 Use `Qualify` to check a catalog model. Use `QualifyInstance` to check a saved selection, including the selected companion for a role. For example, a Parakeet instance without a diarizer cannot supply file labels. Neither check touches storage or guarantees readiness. Use the live endpoint from `ResolveFor` when sending a request.
 
+When a resolved endpoint passes through a host settings layer, `endpoint.ValidateFor(instance, role)` checks its identity, profiles and loopback transport. Resolve again for each new request because validation cannot detect a later restart.
+
+With a shared manager, call `local.SpeechRequestFor(endpoint, request)` with the original voice name. Send its result to `inference.Client.SynthesizeSpeech`. For a live recording, use `local.RealtimeOptions.ForEndpoint` with the realtime endpoint and pass the resulting options and an empty key to `realtime.Open`. Both helpers use the loaded wire model and omit remote credentials. The host still owns request admission and cancellation.
+
 ## Concurrent controllers
 
 Use `ResolveFor` with the exact captured instance and requested role for each new request. It returns the current endpoint and qualified model/backend contract. A change to one instance allows other instances to keep resolving and admitting work. Inventory transactions still block the whole manager. If runtime changes can overlap inference, coordinate request admission through `CheckIdle` and cancel affected work before changing or closing runtimes. Calls to `CheckIdle` can overlap across instances. The guard receives no instance ID, so a policy that rejects changes during any active request still affects all instances. Never send a remote service's credentials or headers to a managed endpoint, and never silently fall back to a remote server.

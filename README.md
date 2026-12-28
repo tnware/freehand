@@ -31,7 +31,7 @@ Go starts a local documentation server and may download the renderer on first us
 | [`inference`](https://pkg.go.dev/go.tnw.sh/freehand/inference) | Transcribe files, request speaker activity, synthesize speech, send chat requests, or discover models and voices. |
 | [`diarization`](https://pkg.go.dev/go.tnw.sh/freehand/diarization) | Align timed transcripts with speaker activity, correct turns, and format the result offline. |
 | [`realtime`](https://pkg.go.dev/go.tnw.sh/freehand/realtime) | Stream live audio and receive provisional and final transcripts. |
-| [`local`](https://pkg.go.dev/go.tnw.sh/freehand/local) | Set up a selected installation, transcribe files, label speakers and synthesize speech with one owned process. |
+| [`local`](https://pkg.go.dev/go.tnw.sh/freehand/local) | Set up a selected installation, transcribe files, label speakers, dictate live and synthesize speech with one owned process. |
 | [`managedruntime`](https://pkg.go.dev/go.tnw.sh/freehand/managedruntime) | Install engines, acquire models, and start and stop local servers. |
 | [`compatibility`](https://pkg.go.dev/go.tnw.sh/freehand/compatibility) | Check which operations and options a server protocol supports. |
 | [`modelprofile`](https://pkg.go.dev/go.tnw.sh/freehand/modelprofile) | Check how a model works with the selected server and operation. |
@@ -194,6 +194,8 @@ func transcribe(ctx context.Context, dir, path string, setup bool) (text string,
 
 To load Magpie alongside a NeMo transcription model, set `opts.SpeechModel = "magpie-tts"` for setup and startup. Supply the original voice name to `engine.SynthesizeSpeech(ctx, local.SpeechRequest{Input: text, Voice: "John", Language: "en-US"})`. The engine applies the installed revision's voice mapping automatically and returns PCM16 WAV bytes. Playback belongs to the caller.
 
+For live dictation, set `Realtime: true` on `local.Options` during setup and startup. Select `nemotron-3.5` on NeMo or `voxtral-mini-realtime` on llama.cpp. The latter only supports live input. Call `engine.OpenRealtime(ctx, local.RealtimeOptions{}, publish)` for each recording. Pass a function accepting `realtime.Update` for previews or nil for the final result alone. See the [recording example](local/example_test.go) for input ownership and cancellation.
+
 Use `local.Installer.Completed` to report each successful setup step. For dynamic inventory, byte-level progress or a different inference client, use `managedruntime` directly. The [local engine guide](managedruntime/README.md) covers setup, updates, offline files, shared use and each engine's hardware support.
 
 ## Batch transcription command
@@ -206,7 +208,14 @@ freehand-transcribe models -provider llama-cpp
 freehand-transcribe backends -provider llama-cpp
 ```
 
-Use `models` alone to see all providers' file models. To choose a binary explicitly, add `-backend ID` to `-setup`. On Windows x64, run setup once, then transcribe multiple files using one process.
+Use `models` alone to see every provider's file models. Pass an exact model ID. If more than one provider offers that ID, also pass `-provider ID`. Setup and transcription use the same installation under `freehand-transcribe` in the operating system's user cache.
+
+```sh
+freehand-transcribe -model tiny.en -setup
+freehand-transcribe -model tiny.en recording.wav
+```
+
+Use an absolute `-data` directory for persistent storage or to reuse an existing installation. Keep the same path on each call. To choose a binary explicitly, add `-backend ID` to `-setup`. On Windows x64, run setup once, then transcribe multiple files using one process.
 
 ```powershell
 $data = Join-Path $env:LOCALAPPDATA 'FreehandBatch'
