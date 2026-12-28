@@ -12,7 +12,7 @@ import (
 // LocalFixture replaces only the provider adapter for tests of public
 // callers. Manager admission, locking, endpoint leases and HTTP stay real.
 type LocalFixture struct {
-	nemoProvider
+	provider
 	workerAdapter
 	source        artifact.Source
 	BaseURL       string
@@ -23,17 +23,17 @@ type LocalFixture struct {
 	SwappedVoices bool
 }
 
-func LocalProviderFixture(t *testing.T, base string) *LocalFixture {
+func LocalProviderFixture(t *testing.T, id ProviderID, base string) *LocalFixture {
 	t.Helper()
-	f := &LocalFixture{BaseURL: base}
-	original := providers[NeMoSpeechCPP]
-	providers[NeMoSpeechCPP] = f
-	t.Cleanup(func() { providers[NeMoSpeechCPP] = original })
+	original := providers[id]
+	f := &LocalFixture{provider: original, BaseURL: base}
+	providers[id] = f
+	t.Cleanup(func() { providers[id] = original })
 	return f
 }
 
 func (f *LocalFixture) descriptor() ProviderDescriptor {
-	d := f.nemoProvider.descriptor()
+	d := f.provider.descriptor()
 	d.Supported = true
 	return d
 }
@@ -82,14 +82,16 @@ func (f *LocalFixture) startConfigured(ctx context.Context, cfg workerConfig) (p
 		<-ctx.Done()
 		return nil, runtimeEndpoint{}, ctx.Err()
 	}
-	p, ep, err := f.workerAdapter.Start(ctx, cfg.Model)
-	ep.BaseURL = f.BaseURL
+	p := &fakeProcess{done: make(chan struct{})}
+	p.closeJob = func() { close(p.done) }
+	f.process = p
+	ep := runtimeEndpoint{Enabled: true, Model: "authoritative", BaseURL: f.BaseURL}
 	if cfg.SpeechModel != "" {
 		ep.SpeechModel = "loaded speech"
 		ep.SwappedVoices = f.SwappedVoices
 	}
 	ep.FileDiarization = cfg.DiarizationModel != ""
-	return p, ep, err
+	return p, ep, nil
 }
 
 func (f *LocalFixture) Exit() { f.process.Kill() }

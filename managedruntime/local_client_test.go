@@ -53,7 +53,7 @@ func TestLocalFileLifecycle(t *testing.T) {
 	}))
 	defer server.Close()
 	defer cancel()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
 	if e, err := local.Open(ctx, o); e != nil || !errors.Is(err, managedruntime.ErrNotInstalled) || len(f.Downloads) != 0 || f.Launches != 0 {
 		t.Fatal("implicit setup", err)
@@ -87,6 +87,9 @@ func TestLocalFileLifecycle(t *testing.T) {
 	byID.InstanceID = string(o.Provider)
 	if _, err := local.Open(ctx, byID); !errors.Is(err, managedruntime.ErrInstallationInUse) {
 		t.Fatal("installation identity", err)
+	}
+	if _, err := engine.OpenRealtime(ctx, local.RealtimeOptions{}, nil); err == nil || requests.Load() != 0 {
+		t.Fatal("file-only model opened a live session")
 	}
 	path := filepath.Join(t.TempDir(), "audio.wav")
 	if _, err := engine.TranscribeFile(ctx, path); !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), path) {
@@ -157,7 +160,7 @@ func TestLocalSpeakerSelection(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", DiarizationModel: "sortformer"}
 	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
@@ -209,7 +212,7 @@ func TestLocalSpeechVoicePerRevision(t *testing.T) {
 		w.Write(audio)
 	}))
 	defer server.Close()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", SpeechModel: "magpie-tts"}
 	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.SpeechModel}) {
 		t.Fatal("speech setup", err)
@@ -240,7 +243,7 @@ func TestLocalSpeechVoicePerRevision(t *testing.T) {
 func TestLocalInterruptedInstallReleasesOwnership(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), testwait.Limit)
 	defer stop()
-	f := managedruntime.LocalProviderFixture(t, "")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, "")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
 	aborted, cancel := context.WithCancel(ctx)
 	defer cancel()

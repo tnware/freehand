@@ -23,8 +23,11 @@ type Options struct {
 	Directory string
 	// Provider selects an engine, for example managedruntime.NeMoSpeechCPP.
 	Provider managedruntime.ProviderID
-	// Model is a file transcription model ID from the provider's catalog.
+	// Model is a transcription model ID from the provider's catalog.
 	Model string
+	// Realtime requires live dictation support at setup and startup. Set it
+	// for realtime-only models. The default requires file transcription.
+	Realtime bool
 	// DiarizationModel optionally selects a compatible NeMo speaker model.
 	// Selecting it does not request labels for every file.
 	DiarizationModel string
@@ -33,6 +36,13 @@ type Options struct {
 	// InstanceID defaults to the provider ID, as in freehand-transcribe.
 	// Preserve this value when reusing an installation.
 	InstanceID string
+}
+
+func (o Options) role() compatibility.Role {
+	if o.Realtime {
+		return compatibility.Realtime
+	}
+	return compatibility.Transcription
 }
 
 func (o Options) instance() managedruntime.Instance {
@@ -56,7 +66,7 @@ func (o Options) Validate() error {
 	if !filepath.IsAbs(o.Directory) {
 		return managedruntime.ErrUnsafePath
 	}
-	_, err := managedruntime.QualifyInstance(o.instance(), compatibility.Transcription)
+	_, err := managedruntime.QualifyInstance(o.instance(), o.role())
 	return err
 }
 
@@ -85,14 +95,14 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 	i := o.instance()
 	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}})
 	life, cancel := context.WithCancel(context.Background())
-	if err := start(ctx, life, m, i); err != nil {
+	if err := start(ctx, life, m, i, o.role()); err != nil {
 		cancel()
 		return nil, errors.Join(err, m.Close())
 	}
 	return &Engine{manager: m, instance: i, client: inference.New(), lifetime: life, cancel: cancel}, nil
 }
 
-func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntime.Instance) error {
+func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntime.Instance, role compatibility.Role) error {
 	if err := m.Initialize(life); err != nil {
 		return err
 	}
@@ -107,8 +117,11 @@ func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntim
 	if err := operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil {
 		return err
 	}
-	_, err := m.ResolveFor(i, compatibility.Transcription)
-	return err
+	ep, err := m.ResolveFor(i, role)
+	if err != nil {
+		return err
+	}
+	return ep.Validate(role)
 }
 
 // Close cancels active requests, shuts down the server and releases the
