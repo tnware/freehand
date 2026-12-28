@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/tnware/freehand/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* add local realtime dictation and let hosts set installation limits ([#26](https://github.com/tnware/freehand/issues/26))
+
+### Features
+
+* add local realtime dictation and let hosts set installation limits ([#26](https://github.com/tnware/freehand/issues/26)) ([0638959](https://github.com/tnware/freehand/commit/06389597b8c99c04aff06268ae4ae89b3be5443f))
+
 ## [0.5.0](https://github.com/tnware/freehand/compare/v0.4.1...v0.5.0) (2026-12-28)
 
 
