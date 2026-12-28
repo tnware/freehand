@@ -101,10 +101,9 @@ func waitInstance(t *testing.T, m *Manager, id, state string) InstanceStatus {
 }
 
 func TestManagerRealAdaptersIsolatePathsAndRestartGenerations(t *testing.T) {
-	secondProvider := registerTestProvider(t)
 	root := t.TempDir()
 	one := Instance{ID: LegacyInstanceID, Name: "Legacy", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
-	two := Instance{ID: "second", Name: "Second", Provider: secondProvider, Model: "nemotron-3.5"}
+	two := Instance{ID: "second", Name: "Second", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 	m := NewManager(ManagerOptions{Directory: root, Instances: []Instance{one, two}})
 	if _, err := os.Stat(filepath.Join(root, "managed-runtime")); !os.IsNotExist(err) {
 		t.Fatal("constructor performed I/O", err)
@@ -139,6 +138,12 @@ func TestManagerRealAdaptersIsolatePathsAndRestartGenerations(t *testing.T) {
 	other, err := m.ResolveFor(two, compatibility.Transcription)
 	if err != nil || other.BaseURL == before.BaseURL {
 		t.Fatalf("distinct servers: %+v %v", other, err)
+	}
+	if err := before.ValidateFor(one, compatibility.Realtime); err != nil {
+		t.Fatal(err)
+	}
+	if before.ValidateFor(two, compatibility.Realtime) == nil || before.ValidateFor(one, compatibility.Transcription) == nil {
+		t.Fatal("endpoint matched another owner or task")
 	}
 	if before.Model != "actual GGUF name" {
 		t.Fatal("lost authoritative API model", before)

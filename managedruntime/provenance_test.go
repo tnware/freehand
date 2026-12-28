@@ -95,13 +95,17 @@ func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
 				case WhisperCPP:
 					spec = whisperProvider.specs[m.ID]
 				case NeMoSpeechCPP:
-					spec = modelSpecs[m.ID]
+					spec = nemoByID[m.ID].modelSpec
 				default:
 					t.Fatalf("uncovered provider %q", d.ID)
 				}
 				wantSize := spec.size
-				if d.ID == NeMoSpeechCPP {
-					wantSize = nemoModelSize(m.ID)
+				if d.ID == NeMoSpeechCPP && m.ID == "magpie-tts" {
+					wantSize += testMagpie.tokenizer.size + testMagpie.codec.size
+					companions := m.Source.Companions
+					if len(companions) != 2 || companions[0].SHA256 != testMagpie.tokenizer.sha256 || companions[1].SHA256 != testMagpie.codec.sha256 {
+						t.Fatal("missing tokenizer or codec in model source")
+					}
 				}
 				if speech, ok := llamaProvider.speech[m.ID]; ok && d.ID == LlamaCPP {
 					wantSize += speech.encoder.size
@@ -112,7 +116,7 @@ func TestModelSourceProjectsAcquisitionPins(t *testing.T) {
 				if got.Repository != spec.repo || got.Revision != spec.revision || got.Filename != spec.filename || got.SHA256 != spec.sha256 || m.SizeBytes != wantSize {
 					t.Fatalf("model source differs from acquisition/verification pins: %+v", got)
 				}
-				if d.ID == NeMoSpeechCPP && nemoAcquisitionMethod(m.ID) == NeMoModelManager {
+				if d.ID == NeMoSpeechCPP && m.ID == "magpie-tts" {
 					if got.AcquisitionMethod != "nemo_model_manager" || got.MetadataOrigin != "nemo_release_model_index" {
 						t.Fatalf("NeMo must disclose delegated acquisition and release-index pins: %+v", got)
 					}

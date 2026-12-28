@@ -24,7 +24,9 @@ func (m *Manager) publicationLocked(next []Instance) (kills []processHandle, clo
 	for _, i := range next {
 		nextIDs[i.ID] = true
 	}
+	previous := make(map[string]Instance, len(m.instances))
 	for _, old := range m.instances {
+		previous[old.ID] = old
 		w := m.workers[old.ID]
 		if !nextIDs[old.ID] {
 			w.mu.Lock()
@@ -43,25 +45,16 @@ func (m *Manager) publicationLocked(next []Instance) (kills []processHandle, clo
 			if m.ctx != nil {
 				starting = append(starting, w)
 			}
-		} else {
-			var old Instance
-			for _, row := range m.instances {
-				if row.ID == i.ID {
-					old = row
-					break
-				}
+		} else if previous[i.ID] != i {
+			w.mu.Lock()
+			generation := w.generation
+			if p := w.configureLocked(instanceConfig(i)); p != nil {
+				kills = append(kills, p)
 			}
-			if old != i {
-				w.mu.Lock()
-				generation := w.generation
-				if p := w.configureLocked(instanceConfig(i)); p != nil {
-					kills = append(kills, p)
-				}
-				if w.generation == generation {
-					w.generation = leaseGeneration.Add(1)
-				}
-				w.mu.Unlock()
+			if w.generation == generation {
+				w.generation = leaseGeneration.Add(1)
 			}
+			w.mu.Unlock()
 		}
 	}
 	m.instances = slices.Clone(next)
@@ -69,47 +62,45 @@ func (m *Manager) publicationLocked(next []Instance) (kills []processHandle, clo
 	return
 }
 
+func validateInventory(instances []Instance, limit int) error {
+	if limit < 0 || (limit > 0 && len(instances) > limit) {
+		return errors.New("invalid managed runtime inventory size")
+	}
+	return ValidateInstances(instances)
+}
+
 func (m *Manager) validateUpdateLocked(next []Instance) error {
-	if err := ValidateInstances(next); err != nil {
+	if err := validateInventory(next, m.maxInstances); err != nil {
 		return err
 	}
-	// Existing duplicate providers remain repairable without rewriting IDs,
-	// directories or Connections. Only retained identities may coexist; a
-	// publication may reduce that legacy set, never add or replace a copy.
-	seenProviders := make(map[ProviderID]string)
-	for _, i := range next {
-		if m.workers[i.ID] == nil {
-			for _, old := range m.instances {
-				if old.Provider == i.Provider {
-					return errors.New("this runtime provider is already configured; use its existing installation")
-				}
-			}
-			if _, exists := seenProviders[i.Provider]; exists {
-				return errors.New("only one instance per runtime provider may be configured")
-			}
-		}
-		seenProviders[i.Provider] = i.ID
+	previous := make(map[string]ProviderID, len(m.instances))
+	used := make(map[ProviderID]bool)
+	for _, old := range m.instances {
+		previous[old.ID] = old.Provider
+		used[old.Provider] = true
 	}
-	// Deleted owners still count while draining: neither their process trees
-	// nor directory mutations may be replaced by an unbounded stream of IDs.
+	// Removed workers still count until their children and file operations drain.
 	owners := len(m.workers) + len(m.retired)
-	for _, i := range next {
-		if m.workers[i.ID] == nil && m.retired[i.ID] == nil {
-			owners++
-		}
-	}
-	if owners > MaxInstances {
-		return errors.New("wait for deleted runtime instances to finish stopping before adding more")
-	}
 	for _, i := range next {
 		if m.retired[i.ID] != nil {
 			return errors.New("wait for the deleted runtime instance to finish stopping before reusing its ID")
 		}
-		for _, old := range m.instances {
-			if old.ID == i.ID && old.Provider != i.Provider {
+		if provider, retained := previous[i.ID]; retained {
+			if provider != i.Provider {
 				return errors.New("use a new instance ID for a different runtime provider")
 			}
+			continue
 		}
+		// A single-instance host can repair legacy copies, but cannot
+		// replace a saved identity with a new one in the same transaction.
+		if m.processes != nil && used[i.Provider] {
+			return errors.New("this runtime provider is already configured; use its existing installation")
+		}
+		used[i.Provider] = true
+		owners++
+	}
+	if m.maxInstances > 0 && owners > m.maxInstances {
+		return errors.New("wait for deleted runtime instances to finish stopping before adding more")
 	}
 	return nil
 }

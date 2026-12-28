@@ -43,7 +43,7 @@ func (a *workerAdapter) Inspect(context.Context) (string, []Model, error) {
 	if !a.installed {
 		return "", nil, os.ErrNotExist
 	}
-	m := qualified["nemotron-3.5"]
+	m := nemoByID["nemotron-3.5"].Model
 	m.Installed = a.downloaded
 	return "cpu", []Model{m}, nil
 }
@@ -71,7 +71,7 @@ func (a *workerAdapter) Start(ctx context.Context, id string) (processHandle, ru
 	p := &fakeProcess{done: make(chan struct{})}
 	p.closeJob = func() { close(p.done) }
 	a.process = p
-	return p, runtimeEndpoint{Enabled: true, BaseURL: "http://127.0.0.1:12345", Model: "authoritative", Profile: qualified[id].Profile}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: "http://127.0.0.1:12345", Model: "authoritative", Profile: nemoByID[id].Model.Profile}, nil
 }
 func waitWorker(t *testing.T, s *worker, state string) {
 	t.Helper()

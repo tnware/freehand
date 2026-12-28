@@ -180,7 +180,7 @@ func TestDamageBehindUnchangedDateIsFound(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitWorker(t, s, "installed")
-			path := modelSpecs["nemotron-3.5"].path(root)
+			path := nemoByID["nemotron-3.5"].modelSpec.path(root)
 			info, err := os.Stat(path)
 			if err != nil {
 				t.Fatal(err)

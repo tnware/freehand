@@ -26,6 +26,15 @@ type ManagerOptions struct {
 	// Instances is copied. Existing IDs and provider identities must remain
 	// stable across host settings saves and library upgrades.
 	Instances []Instance
+	// MaxInstances limits active and draining installations together.
+	// Zero imposes no limit. If the initial inventory exceeds the limit,
+	// Initialize and inventory edits fail. Reduce the saved inventory or
+	// raise the limit before constructing the manager.
+	MaxInstances int
+	// SingleInstancePerProvider restricts new inventory entries and process
+	// ownership to one installation per provider. Existing duplicates can
+	// still be loaded and removed, but cannot be reinstalled until resolved.
+	SingleInstancePerProvider bool
 	// SaveInstances persists inventory edits. It may join a matching reservation
 	// through [Manager.ReserveInstances] when the host saves related settings atomically.
 	// A nil callback leaves persistence entirely with the host.
@@ -115,8 +124,8 @@ type ResolvedEndpoint struct {
 }
 
 // Voice returns what to send as the voice for name, which is usually name
-// itself. Call it for every speech request: some model files give their voices
-// the wrong names, and the server would otherwise speak with another voice.
+// itself. Only call it when constructing a request by hand. The local package
+// already applies any correction required by the loaded model revision.
 func (e ResolvedEndpoint) Voice(name string) string {
 	if e.swappedVoices {
 		if id, ok := magpieSpeakerIDs[name]; ok {
@@ -137,7 +146,8 @@ type Manager struct {
 	instances    []Instance
 	workers      map[string]*worker
 	retired      map[string]*worker
-	processes    map[ProviderID]*providerProcess
+	maxInstances int
+	processes    map[ProviderID]*providerProcess // non-nil for single-instance providers
 	save         func([]Instance) error
 	changed      func(InstanceStatus)
 	logger       *slog.Logger
@@ -156,9 +166,12 @@ type Manager struct {
 func NewManager(o ManagerOptions) *Manager {
 	m := &Manager{
 		directory: o.Directory, save: o.SaveInstances, changed: o.Changed,
-		logger: o.Logger, checkIdle: o.CheckIdle, initErr: ValidateInstances(o.Instances),
+		logger: o.Logger, checkIdle: o.CheckIdle, maxInstances: o.MaxInstances, initErr: validateInventory(o.Instances, o.MaxInstances),
 		workers: make(map[string]*worker), retired: make(map[string]*worker),
 		admitting: make(map[string]bool),
+	}
+	if o.SingleInstancePerProvider {
+		m.processes = make(map[ProviderID]*providerProcess)
 	}
 	if open := o.OpenArtifact; open != nil {
 		m.source = func(ctx context.Context, request artifact.Request) (io.ReadCloser, error) {
@@ -185,13 +198,12 @@ func instanceConfig(i Instance) workerConfig {
 
 func (m *Manager) newWorker(i Instance) *worker {
 	w := newWorker(instanceDirectory(m.directory, i.ID), providers[i.Provider], instanceConfig(i), m.logger, m.checkIdle, m.source)
-	if m.processes == nil {
-		m.processes = make(map[ProviderID]*providerProcess)
+	if m.processes != nil {
+		if m.processes[i.Provider] == nil {
+			m.processes[i.Provider] = w.providerProcess
+		}
+		w.providerProcess = m.processes[i.Provider]
 	}
-	if m.processes[i.Provider] == nil {
-		m.processes[i.Provider] = &providerProcess{}
-	}
-	w.providerProcess = m.processes[i.Provider]
 	w.changed = func(snapshot workerSnapshot) { m.notifyWorker(i.ID, w, snapshot) }
 	return w
 }

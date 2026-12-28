@@ -64,7 +64,11 @@ func TestCatalogBehaviorMatchesProductionContracts(t *testing.T) {
 	if len(rendered) != len(wantProfiles) {
 		t.Fatalf("got %d models, want %d", len(rendered), len(wantProfiles))
 	}
-	for _, model := range rendered {
+	order := []string{"nemotron-3.5", "parakeet-tdt", "magpie-tts", "nemotron-3-diarization", "sortformer"}
+	for n, model := range rendered {
+		if model.ID != order[n] {
+			t.Fatalf("catalog entry %d = %q, want %q", n, model.ID, order[n])
+		}
 		t.Run(model.ID, func(t *testing.T) {
 			id, ok := wantProfiles[model.ID]
 			if !ok || model.Profile != id {

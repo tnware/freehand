@@ -32,7 +32,7 @@ func (a *publicationAdapter) Start(ctx context.Context, model string) (processHa
 		return nil, runtimeEndpoint{}, ctx.Err()
 	}
 	p := &fakeProcess{done: a.processDone, closeJob: func() { close(a.stopEntered) }}
-	return p, runtimeEndpoint{Enabled: true, BaseURL: "http://127.0.0.1:12345", Model: "authoritative", Profile: qualified[model].Profile}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: "http://127.0.0.1:12345", Model: "authoritative", Profile: nemoByID[model].Model.Profile}, nil
 }
 
 func TestManagerRestartOwnsStopAndLaunch(t *testing.T) {

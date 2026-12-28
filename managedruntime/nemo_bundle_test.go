@@ -15,25 +15,24 @@ import (
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
+var testMagpie = &nemoByID["magpie-tts"].nemoModelRelease
+
 // Replace only artifact bytes and the child boundary; catalog, verification,
 // argument construction, process ownership and HTTP readiness stay real.
 func managedSpeechBundleFixture(t *testing.T, root string) (*nemoAdapter, *[]string) {
 	t.Helper()
 	a, calls := managedAdapterFixture(t, root)
-	originalModel, originalCodec, originalArchive := modelSpecs["magpie-tts"], nemoCodecSpec, nemoTokenizerArchive
-	originalMembers := slices.Clone(nemoTokenizerMembers)
-	t.Cleanup(func() {
-		modelSpecs["magpie-tts"], nemoCodecSpec, nemoTokenizerArchive = originalModel, originalCodec, originalArchive
-		nemoTokenizerMembers = originalMembers
-	})
+	original := *testMagpie
+	testMagpie.members = slices.Clone(original.members)
+	t.Cleanup(func() { *testMagpie = original })
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("fixture")))
-	model := originalModel
+	model := original.modelSpec
 	model.size, model.sha256 = 7, digest
-	modelSpecs["magpie-tts"] = model
-	nemoCodecSpec.size, nemoCodecSpec.sha256 = 7, digest
-	nemoTokenizerArchive.size, nemoTokenizerArchive.sha256 = 7, digest
-	for n := range nemoTokenizerMembers {
-		nemoTokenizerMembers[n].size, nemoTokenizerMembers[n].sha256 = 7, digest
+	testMagpie.modelSpec = model
+	testMagpie.codec.size, testMagpie.codec.sha256 = 7, digest
+	testMagpie.tokenizer.size, testMagpie.tokenizer.sha256 = 7, digest
+	for n := range testMagpie.members {
+		testMagpie.members[n].size, testMagpie.members[n].sha256 = 7, digest
 	}
 	originalLaunch := a.launch
 	a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {
@@ -41,7 +40,7 @@ func managedSpeechBundleFixture(t *testing.T, root string) (*nemoAdapter, *[]str
 			return originalLaunch(ctx, exe, args, dir, env)
 		}
 		*calls = append(*calls, strings.Join(args, " "))
-		for _, spec := range []modelSpec{model, nemoCodecSpec} {
+		for _, spec := range []modelSpec{model, testMagpie.codec} {
 			if err := os.MkdirAll(spec.directory(root), 0700); err != nil {
 				return nil, err
 			}
@@ -49,11 +48,11 @@ func managedSpeechBundleFixture(t *testing.T, root string) (*nemoAdapter, *[]str
 				return nil, err
 			}
 		}
-		if err := os.MkdirAll(nemoTokenizerDirectory(root), 0700); err != nil {
+		if err := os.MkdirAll(testMagpie.tokenizerDirectory(root), 0700); err != nil {
 			return nil, err
 		}
-		for _, member := range nemoTokenizerMembers {
-			if err := os.WriteFile(filepath.Join(nemoTokenizerDirectory(root), member.name), []byte("fixture"), 0600); err != nil {
+		for _, member := range testMagpie.members {
+			if err := os.WriteFile(filepath.Join(testMagpie.tokenizerDirectory(root), member.name), []byte("fixture"), 0600); err != nil {
 				return nil, err
 			}
 		}
@@ -76,14 +75,14 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 	if err := currentNeMoModel("magpie-tts").verify(t.Context(), root); err != nil {
 		t.Fatal(err)
 	}
-	progress := nemoModelAcquiredBytes(root, "magpie-tts")
+	progress := testMagpie.acquiredBytes(root)
 	if progress.Bytes != 21 || progress.TotalBytes != 21 {
 		t.Fatalf("bundle bytes: %+v", progress)
 	}
-	if !slices.Contains(*calls, "--json model pull "+modelSpecs["magpie-tts"].repo) {
+	if !slices.Contains(*calls, "--json model pull "+testMagpie.modelSpec.repo) {
 		t.Fatal("bundle did not use the qualified model manager")
 	}
-	for _, target := range []string{nemoCodecSpec.path(root), filepath.Join(nemoTokenizerDirectory(root), nemoTokenizerMembers[0].name)} {
+	for _, target := range []string{testMagpie.codec.path(root), filepath.Join(testMagpie.tokenizerDirectory(root), testMagpie.members[0].name)} {
 		if err := os.WriteFile(target, []byte("corrupt"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +93,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	extra := filepath.Join(nemoTokenizerDirectory(root), "unqualified.dict")
+	extra := filepath.Join(testMagpie.tokenizerDirectory(root), "unqualified.dict")
 	if err := os.WriteFile(extra, []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +106,7 @@ func TestNeMoSpeechBundleAcquisitionVerificationAndRemoval(t *testing.T) {
 	if err := a.RemoveModel(t.Context(), "magpie-tts"); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{modelSpecs["magpie-tts"].directory(root), nemoCodecSpec.directory(root)} {
+	for _, dir := range []string{testMagpie.modelSpec.directory(root), testMagpie.codec.directory(root)} {
 		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("companion not removed: %v", err)
 		}
@@ -152,7 +151,7 @@ func TestNeMoCombinedStartUsesVerifiedInputsAndOneProcess(t *testing.T) {
 			continue
 		}
 		launches++
-		for _, value := range []string{"--access-log --log-format json", "--tts-model " + modelSpecs["magpie-tts"].path(nemoPath(root)), "--codec-model " + nemoCodecSpec.path(nemoPath(root)), "--tokenizer-dir " + nemoTokenizerDirectory(nemoPath(root))} {
+		for _, value := range []string{"--access-log --log-format json", "--tts-model " + testMagpie.modelSpec.path(nemoPath(root)), "--codec-model " + testMagpie.codec.path(nemoPath(root)), "--tokenizer-dir " + testMagpie.tokenizerDirectory(nemoPath(root))} {
 			if !strings.Contains(call, value) {
 				t.Fatalf("missing launch option %q", value)
 			}

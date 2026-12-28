@@ -14,8 +14,7 @@ const downloadStagePrefix = ".download-"
 
 // Tokenizer verification requires the exact pinned file set, so a leftover
 // download must go before the files can verify.
-func clearTokenizerStages(root string) error {
-	dir := nemoTokenizerDirectory(root)
+func clearTokenizerStages(dir string) error {
 	if err := artifact.CheckRoot(dir); err != nil {
 		return err
 	}

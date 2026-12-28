@@ -173,7 +173,7 @@ func TestInstallReplacesPreviousOrDamagedNeMoAndKeepsModels(t *testing.T) {
 			if err := a.Pull(t.Context(), "nemotron-3.5", nil); err != nil {
 				t.Fatal(err)
 			}
-			if model, err := installed.installedModel(t.Context(), root, "nemotron-3.5"); err != nil || model.revision != modelSpecs["nemotron-3.5"].revision {
+			if model, err := installed.installedModel(t.Context(), root, "nemotron-3.5"); err != nil || model.revision != nemoByID["nemotron-3.5"].modelSpec.revision {
 				t.Fatalf("current model was not selected: %v", err)
 			}
 			if _, err := os.Stat(previous.directory(root)); !os.IsNotExist(err) {

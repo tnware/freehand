@@ -24,8 +24,9 @@ const LlamaCPP ProviderID = "llama-cpp"
 // WhisperCPP identifies the whisper.cpp transcription server.
 const WhisperCPP ProviderID = "whisper-cpp"
 
-// MaxInstances bounds the number of instances, including those still stopping
-// after deletion.
+// MaxInstances is the historical inventory limit.
+//
+// Deprecated: set ManagerOptions.MaxInstances to the host's own limit.
 const MaxInstances = 8
 
 // LegacyInstanceID preserves the original single-runtime installation path.
@@ -149,7 +150,7 @@ var instanceIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 // ValidateInstance checks the instance ID, display name, provider, and model
 // selection without inspecting the local installation. Use [ValidateInstances]
-// to check the entire inventory for duplicate IDs and size limits.
+// to check the entire inventory for duplicate IDs.
 func ValidateInstance(i Instance) error {
 	if !instanceIDPattern.MatchString(i.ID) || windowsReservedID(i.ID) {
 		return errors.New("choose a safe runtime instance ID of at most 64 characters")
@@ -208,13 +209,9 @@ func windowsReservedID(id string) bool {
 	return len(id) == 4 && (strings.HasPrefix(id, "com") || strings.HasPrefix(id, "lpt")) && id[3] >= '1' && id[3] <= '9'
 }
 
-// ValidateInstances validates durable shape, not new-provider admission. Older
-// inventories may contain copies; rejecting them here would prevent loading
-// otherwise repairable settings. Manager reservations prohibit adding copies.
+// ValidateInstances checks selections and unique installation IDs. The host
+// chooses inventory and provider limits when constructing the manager.
 func ValidateInstances(instances []Instance) error {
-	if len(instances) > MaxInstances {
-		return errors.New("too many managed runtime instances")
-	}
 	seen := make(map[string]bool, len(instances))
 	for _, i := range instances {
 		if err := ValidateInstance(i); err != nil {

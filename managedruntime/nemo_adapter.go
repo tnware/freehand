@@ -130,7 +130,7 @@ func (a *nemoAdapter) Inspect(ctx context.Context) (string, []Model, error) {
 	for i := range models {
 		release, err := installed.installedModel(ctx, a.root, models[i].ID)
 		models[i].Installed = err == nil
-		models[i].UpdateAvailable = err == nil && release.revision != modelSpecs[models[i].ID].revision
+		models[i].UpdateAvailable = err == nil && release.revision != nemoByID[models[i].ID].revision
 		models[i].RequiresUpdate = installed.outdated()
 		if ctx.Err() != nil {
 			return installed.backend, nil, ctx.Err()
@@ -216,7 +216,7 @@ func (a *nemoAdapter) InstallBackend(ctx context.Context, backend string, progre
 func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(AcquisitionProgress)) error {
 	report := acquisitionReporter{emit: progress}
 	report.update(AcquisitionProgress{Phase: "preparing"})
-	if _, ok := modelSpecs[id]; !ok {
+	if _, ok := nemoByID[id]; !ok {
 		return errors.New("choose a supported managed speech model")
 	}
 	if err := a.clearDownloadDiagnostics(); err != nil {
@@ -232,7 +232,7 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	}
 	release := currentNeMoModel(id)
 	if release.verify(ctx, a.root) != nil {
-		if err := a.acquire(ctx, installed, release, id, &report); err != nil {
+		if err := a.acquire(ctx, installed, release, &report); err != nil {
 			return err
 		}
 	}
@@ -242,25 +242,25 @@ func (a *nemoAdapter) Pull(ctx context.Context, id string, progress func(Acquisi
 	return removePreviousNeMoModel(a.root, id)
 }
 
-func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, release nemoModelRelease, id string, report *acquisitionReporter) error {
+func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, release nemoModelRelease, report *acquisitionReporter) error {
 	// An interrupted host transfer can be retried with either source.
-	if id == "magpie-tts" {
-		if err := clearTokenizerStages(a.root); err != nil {
+	if len(release.members) != 0 {
+		if err := clearTokenizerStages(release.tokenizerDirectory(a.root)); err != nil {
 			return err
 		}
 	}
 	bounded, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
 	if a.source != nil {
-		return acquireNeMoFiles(bounded, a.root, id, a.source, report)
+		return release.acquireFiles(bounded, a.root, a.source, report)
 	}
-	if nemoAcquisitionMethod(id) == FreehandHuggingFace {
+	if release.method == FreehandHuggingFace {
 		client := a.modelClient()
 		defer client.CloseIdleConnections()
 		return acquireModel(bounded, a.root, []modelSpec{release.modelSpec}, artifact.HTTPSource(client), report.emit)
 	}
 	_, pullErr := a.commandProgress(bounded, installed, func() {
-		report.update(nemoModelAcquiredBytes(a.root, id))
+		report.update(release.acquiredBytes(a.root))
 	}, "--json", "model", "pull", release.repo)
 	if err := a.clearDownloadDiagnostics(); err != nil {
 		return err
@@ -271,13 +271,13 @@ func (a *nemoAdapter) acquire(ctx context.Context, installed nemoInstallation, r
 	if err := artifact.CheckRoot(a.root); err != nil {
 		return err
 	}
-	measured := nemoModelAcquiredBytes(a.root, id)
+	measured := release.acquiredBytes(a.root)
 	measured.Phase = "verifying"
 	report.update(measured)
 	return release.verify(ctx, a.root)
 }
 func (a *nemoAdapter) RemoveModel(ctx context.Context, id string) error {
-	spec, ok := modelSpecs[id]
+	spec, ok := nemoByID[id]
 	if !ok {
 		return errors.New("choose a supported managed speech model")
 	}
@@ -294,9 +294,9 @@ func (a *nemoAdapter) RemoveModel(ctx context.Context, id string) error {
 	if err := os.RemoveAll(spec.directory(a.root)); err != nil {
 		return err
 	}
-	if id == "magpie-tts" {
+	if len(spec.members) != 0 {
 		// This qualified codec belongs exclusively to the selected TTS bundle.
-		return os.RemoveAll(nemoCodecSpec.directory(a.root))
+		return os.RemoveAll(spec.codec.directory(a.root))
 	}
 	return nil
 }
@@ -409,11 +409,10 @@ func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (pr
 	if cfg.CleanupModel != "" || (cfg.DiarizationModel != "" && !nemoServes(cfg.DiarizationModel, compatibility.Diarization)) {
 		return nil, runtimeEndpoint{}, errors.New("choose a supported companion for the speech model")
 	}
-	q := qualified[id]
 	if !nemoServes(id, compatibility.Transcription) {
 		return nil, runtimeEndpoint{}, errors.New("choose a supported managed speech model")
 	}
-	if speechID != "" && speechID != "magpie-tts" {
+	if speechID != "" && !nemoServes(speechID, compatibility.Speech) {
 		return nil, runtimeEndpoint{}, errors.New("choose a supported managed text-to-speech model")
 	}
 	reportStartupProgress(ctx, "verifying_runtime")
@@ -459,7 +458,7 @@ func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (pr
 		args = append(args, "--diar-model", diarizer.path(modelRoot))
 	}
 	if speechID != "" {
-		args = append(args, "--tts-model", speech.path(modelRoot), "--codec-model", nemoCodecSpec.path(modelRoot), "--tokenizer-dir", speech.tokenizerDirectory(modelRoot))
+		args = append(args, "--tts-model", speech.path(modelRoot), "--codec-model", speech.codec.path(modelRoot), "--tokenizer-dir", speech.tokenizerDirectory(modelRoot))
 	}
 	if backend == "cpu" {
 		args = append(args, "--no-warmup")
@@ -487,5 +486,5 @@ func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (pr
 	}
 	// Readiness uses the server origin; speech clients append their routes to
 	// the OpenAI-compatible API base, which includes NeMo's /v1 prefix.
-	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, FileDiarization: cfg.DiarizationModel != "", Realtime: q.Realtime, Profile: q.Profile, SwappedVoices: speech.revision == mislabeledMagpieRevision}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, FileDiarization: cfg.DiarizationModel != "", Realtime: nemoServes(id, compatibility.Realtime), Profile: nemoByID[id].Profile, SwappedVoices: speech.revision == mislabeledMagpieRevision}, nil
 }

@@ -83,6 +83,9 @@ func (m *Manager) BeginInstallBackend(r BackendRequest) (*OperationHandle, error
 }
 
 func (m *Manager) install(id string, install func(*worker) (*OperationHandle, error)) (*OperationHandle, error) {
+	if m.processes == nil {
+		return m.begin(id, install)
+	}
 	return m.begin(id, func(w *worker) (*OperationHandle, error) {
 		m.mu.Lock()
 		for _, other := range m.workers {

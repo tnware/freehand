@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"go.tnw.sh/freehand/compatibility"
+	"go.tnw.sh/freehand/inference"
 	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/local"
 	"go.tnw.sh/freehand/managedruntime"
@@ -51,7 +53,7 @@ func TestLocalFileLifecycle(t *testing.T) {
 	}))
 	defer server.Close()
 	defer cancel()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
 	if e, err := local.Open(ctx, o); e != nil || !errors.Is(err, managedruntime.ErrNotInstalled) || len(f.Downloads) != 0 || f.Launches != 0 {
 		t.Fatal("implicit setup", err)
@@ -85,6 +87,9 @@ func TestLocalFileLifecycle(t *testing.T) {
 	byID.InstanceID = string(o.Provider)
 	if _, err := local.Open(ctx, byID); !errors.Is(err, managedruntime.ErrInstallationInUse) {
 		t.Fatal("installation identity", err)
+	}
+	if _, err := engine.OpenRealtime(ctx, local.RealtimeOptions{}, nil); err == nil || requests.Load() != 0 {
+		t.Fatal("file-only model opened a live session")
 	}
 	path := filepath.Join(t.TempDir(), "audio.wav")
 	if _, err := engine.TranscribeFile(ctx, path); !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), path) {
@@ -155,7 +160,7 @@ func TestLocalSpeakerSelection(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", DiarizationModel: "sortformer"}
 	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
@@ -207,7 +212,7 @@ func TestLocalSpeechVoicePerRevision(t *testing.T) {
 		w.Write(audio)
 	}))
 	defer server.Close()
-	f := managedruntime.LocalProviderFixture(t, server.URL+"/v1")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, server.URL+"/v1")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", SpeechModel: "magpie-tts"}
 	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.SpeechModel}) {
 		t.Fatal("speech setup", err)
@@ -238,7 +243,7 @@ func TestLocalSpeechVoicePerRevision(t *testing.T) {
 func TestLocalInterruptedInstallReleasesOwnership(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), testwait.Limit)
 	defer stop()
-	f := managedruntime.LocalProviderFixture(t, "")
+	f := managedruntime.LocalProviderFixture(t, managedruntime.NeMoSpeechCPP, "")
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
 	aborted, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -259,5 +264,22 @@ func TestLocalInterruptedInstallReleasesOwnership(t *testing.T) {
 	}
 	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model}) || f.Launches != 0 {
 		t.Fatal("retry after failed download", err)
+	}
+}
+
+func TestSharedManagerSpeechUsesOnlyOwnedTransport(t *testing.T) {
+	c, err := managedruntime.Qualify(managedruntime.NeMoSpeechCPP, "magpie-tts", compatibility.Speech)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := managedruntime.ResolvedEndpoint{InstanceID: "speech", Provider: managedruntime.NeMoSpeechCPP, Generation: 1, CatalogModel: "magpie-tts", BaseURL: "http://127.0.0.1:4321/v1", Model: "loaded", Contract: c}
+	draft := inference.SpeechRequest{Endpoint: inference.Endpoint{BaseURL: "https://example.test", APIKey: "secret", Headers: map[string]string{"Private": "secret"}}, Voice: "John", Input: "fixture", Speed: 1}
+	got, err := local.SpeechRequestFor(ep, draft)
+	if err != nil || got.Endpoint.BaseURL != ep.BaseURL || !got.Endpoint.AllowInsecureHTTP || got.Endpoint.APIKey != "" || len(got.Endpoint.Headers) != 0 || got.Model != ep.Model || got.Voice != draft.Voice || got.Speed != draft.Speed || got.Input != draft.Input {
+		t.Fatal("speech crossed transports or lost request options", err)
+	}
+	ep.BaseURL = draft.Endpoint.BaseURL
+	if _, err := local.SpeechRequestFor(ep, draft); !errors.Is(err, managedruntime.ErrNotReady) {
+		t.Fatal("accepted remote speech endpoint", err)
 	}
 }

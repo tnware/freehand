@@ -20,10 +20,10 @@ The desktop app is one consumer. A capability can belong here even if that app n
 | `internal/testwait` | The time limit tests wait with; used by tests only | None |
 | `managedruntime/internal/artifact` | Verified acquisition, safe archive extraction, atomic installation | None |
 | `managedruntime/internal/process` | Platform process ownership, listener checks, bounded output | None |
-| `local` | Synchronous setup, lifetime and requests for one selected installation | Public managedruntime, inference, modelprofile and compatibility packages |
+| `local` | Synchronous setup, engine lifetime and managed requests | Public managedruntime, inference, realtime, modelprofile and compatibility packages |
 | `cmd/freehand-transcribe` | Discovery, setup flags, offline cache lookup and batch output | Public local, compatibility, inference and managedruntime packages |
 
-The contracts never import clients or runtime management. Clients never import runtime management, and runtime management does not select a client's workflow. The optional local package composes the manager and client for one installation. Commands and examples can also compose packages directly. The root architecture tests check production imports across target operating systems and the independent resolved module graph.
+The contracts never import clients or runtime management. Clients never import runtime management, and runtime management does not select a client's workflow. The optional local package owns one installation or builds speech and realtime requests from a shared manager’s resolved endpoints. Hosts choose inventory limits. Commands and examples can also compose packages directly. The root architecture tests check production imports across target operating systems and the independent resolved module graph.
 
 ## Files and state owners
 

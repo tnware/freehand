@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/managedruntime"
@@ -59,11 +60,8 @@ func discover(command string, args []string, out, diag io.Writer, lookup lookupB
 				return 1
 			}
 		case "models":
-			for _, model := range p.Models {
-				if _, err := managedruntime.Qualify(p.ID, model.ID, compatibility.Transcription); err != nil {
-					continue
-				}
-				if err := writeLine(out, entry{p.ID, model.ID, model.Name, p.Supported}); err != nil {
+			for _, model := range fileModels(p) {
+				if err := writeLine(out, model); err != nil {
 					return 1
 				}
 			}
@@ -99,4 +97,31 @@ func writeLine(out io.Writer, v any) error {
 		return errors.New("cannot write output")
 	}
 	return nil
+}
+
+func fileModels(p managedruntime.ProviderDescriptor) []entry {
+	var models []entry
+	for _, m := range p.Models {
+		if slices.ContainsFunc(m.Contracts, func(c managedruntime.Contract) bool { return c.Role == compatibility.Transcription }) {
+			models = append(models, entry{p.ID, m.ID, m.Name, p.Supported})
+		}
+	}
+	return models
+}
+
+// Only an exact catalog match is a selection. Never choose a provider based
+// on host availability, model spelling, recommendation or installed files.
+func uniqueProvider(providers []managedruntime.ProviderDescriptor, id string) managedruntime.ProviderID {
+	var found managedruntime.ProviderID
+	for _, p := range providers {
+		for _, m := range fileModels(p) {
+			if m.Model == id {
+				if found != "" && found != p.ID {
+					return ""
+				}
+				found = p.ID
+			}
+		}
+	}
+	return found
 }

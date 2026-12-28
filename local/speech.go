@@ -5,6 +5,7 @@ import (
 
 	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/inference"
+	"go.tnw.sh/freehand/managedruntime"
 	"go.tnw.sh/freehand/modelprofile"
 )
 
@@ -31,13 +32,33 @@ func (e *Engine) SynthesizeSpeech(ctx context.Context, request SpeechRequest) ([
 	if err != nil {
 		return nil, err
 	}
-	return e.client.SynthesizeSpeech(ctx, inference.SpeechRequest{
+	req, err := SpeechRequestFor(ep, inference.SpeechRequest{
+		Voice:   request.Voice,
+		Input:   request.Input,
+		Options: modelprofile.SpeechOptions{Language: request.Language},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return e.client.SynthesizeSpeech(ctx, req)
+}
+
+// SpeechRequestFor prepares speech for a host that shares a runtime manager.
+// Pass a fresh speech endpoint and the original voice name. Only input, voice,
+// speed and speech options are used. Transport settings, including any remote
+// credentials, are replaced. The loaded revision determines the wire voice.
+func SpeechRequestFor(ep managedruntime.ResolvedEndpoint, request inference.SpeechRequest) (inference.SpeechRequest, error) {
+	if err := ep.Validate(compatibility.Speech); err != nil {
+		return inference.SpeechRequest{}, err
+	}
+	return inference.SpeechRequest{
 		Endpoint:             inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true},
 		Model:                ep.Model,
 		CompatibilityProfile: ep.Contract.CompatibilityProfile,
 		ModelProfile:         ep.Contract.ModelProfile,
 		Voice:                ep.Voice(request.Voice),
 		Input:                request.Input,
-		Options:              modelprofile.SpeechOptions{Language: request.Language},
-	})
+		Options:              request.Options,
+		Speed:                request.Speed,
+	}, nil
 }

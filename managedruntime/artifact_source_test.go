@@ -150,13 +150,13 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 	opened := 0
 	a.source = func(ctx context.Context, pin artifact.Request) (io.ReadCloser, error) {
 		wantURL := ""
-		if nemotron := modelSpecs["nemotron-3.5"]; pin.Filename == nemotron.filename {
+		if nemotron := nemoByID["nemotron-3.5"].modelSpec; pin.Filename == nemotron.filename {
 			wantURL = nemotron.source(FreehandHuggingFace).URL
 		}
 		if pin.URL != wantURL || pin.SizeBytes != 7 || pin.Filename == "" {
 			return nil, errors.New("invalid NeMo pin")
 		}
-		if pin.Filename == nemoTokenizerMembers[0].name && miss {
+		if pin.Filename == testMagpie.members[0].name && miss {
 			return nil, missing
 		}
 		opened++
@@ -169,7 +169,7 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 		t.Fatal("accepted incomplete bundle")
 	}
 	// Simulate abrupt process exit after creating a tokenizer staging file.
-	stale, err := os.CreateTemp(nemoTokenizerDirectory(root), ".download-")
+	stale, err := os.CreateTemp(testMagpie.tokenizerDirectory(root), ".download-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if opened != 3+len(nemoTokenizerMembers) || strings.Contains(strings.Join(*calls, " "), "model pull") {
+	if opened != 3+len(testMagpie.members) || strings.Contains(strings.Join(*calls, " "), "model pull") {
 		t.Fatalf("opened=%d calls=%v", opened, *calls)
 	}
 }
@@ -193,7 +193,7 @@ func TestHostNeMoAcquisitionIncludesVerifiedCompanions(t *testing.T) {
 func TestBuiltInPullRecoversInterruptedHostTokenizer(t *testing.T) {
 	root := t.TempDir()
 	a, calls := managedSpeechBundleFixture(t, root)
-	dir := nemoTokenizerDirectory(root)
+	dir := testMagpie.tokenizerDirectory(root)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

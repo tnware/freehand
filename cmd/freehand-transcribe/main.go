@@ -49,6 +49,14 @@ func runtimeFileFailure(err error) bool {
 	return ok && (fileErr.Op == "write" || fileErr.Op == "mkdir" || fileErr.Op == "open")
 }
 
+func defaultDataDir() string {
+	root, err := os.UserCacheDir()
+	if err != nil || !filepath.IsAbs(root) {
+		return ""
+	}
+	return filepath.Join(root, "freehand-transcribe")
+}
+
 func execute(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
@@ -59,12 +67,12 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("freehand-transcribe", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: freehand-transcribe -data DIR -provider ID -model ID [-setup [-cache DIR] [-backend ID] | AUDIO ...]")
+		fmt.Fprintln(stderr, "Usage: freehand-transcribe [-data DIR] [-provider ID] -model ID [-setup [-cache DIR] [-backend ID] | AUDIO ...]")
 		fmt.Fprintln(stderr, "       freehand-transcribe providers | models [-provider ID] | backends -provider ID")
 		flags.PrintDefaults()
 	}
-	data := flags.String("data", "", "Absolute data directory for exclusive use by this command")
-	provider := flags.String("provider", "", "Transcription provider (whisper-cpp, nemo-speech-cpp or llama-cpp)")
+	data := flags.String("data", "", "Absolute installation directory (default: freehand-transcribe under the user cache)")
+	provider := flags.String("provider", "", "Provider ID (optional for a unique file model ID)")
 	model := flags.String("model", "", "Qualified catalog model ID")
 	id := flags.String("instance", "", "Installation ID (defaults to the provider ID)")
 	setup := flags.Bool("setup", false, "Install the engine and selected model, then exit")
@@ -92,13 +100,45 @@ func execute(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	hasFiles := flags.NArg() > 0
-	if !filepath.IsAbs(*data) || *timeout <= 0 || *setup == hasFiles || ((cache != "" || backend != "") && !*setup) {
+	if *timeout <= 0 || *setup == hasFiles || ((cache != "" || backend != "") && !*setup) {
 		flags.Usage()
 		return 2
 	}
+	// Explicit empty arguments (for example, from an unset shell variable)
+	// must never redirect setup to another installation.
+	var empty bool
+	flags.Visit(func(f *flag.Flag) {
+		if (f.Name == "data" || f.Name == "provider" || f.Name == "instance") && f.Value.String() == "" {
+			empty = true
+		}
+	})
+	if empty || *model == "" {
+		flags.Usage()
+		return 2
+	}
+	if *data == "" {
+		*data = defaultDataDir()
+		if *data == "" {
+			fmt.Fprintln(stderr, "No user cache directory. Set -data to an absolute path.")
+			return 2
+		}
+	}
 	options := local.Options{Directory: *data, InstanceID: *id, Provider: managedruntime.ProviderID(*provider), Model: *model}
+	manager := managedruntime.NewManager(managedruntime.ManagerOptions{})
+	catalog := manager.Providers()
+	_ = manager.Close()
+	if options.Provider == "" {
+		options.Provider = uniqueProvider(catalog, *model)
+	}
 	if err := options.Validate(); err != nil {
-		fmt.Fprintln(stderr, "Choose a valid instance, provider and file model. Run freehand-transcribe models.")
+		fmt.Fprintln(stderr, "Check -data, -instance and -model. Choose a provider and one of its file models.")
+		for _, p := range catalog {
+			fmt.Fprintf(stderr, "%s:", p.ID)
+			for _, m := range fileModels(p) {
+				fmt.Fprint(stderr, " ", m.Model)
+			}
+			fmt.Fprintln(stderr)
+		}
 		return 2
 	}
 	installer := local.Installer{Backend: backend}
@@ -150,7 +190,7 @@ func execute(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 		}
 		if backend != "" && ctx.Err() == nil {
-			fmt.Fprintln(stderr, "To check backend choices, run freehand-transcribe backends -provider", *provider)
+			fmt.Fprintln(stderr, "To check backend choices, run freehand-transcribe backends -provider", options.Provider)
 		}
 		return 1
 	}

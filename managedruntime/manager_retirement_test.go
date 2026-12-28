@@ -50,7 +50,8 @@ func TestManagerReapsDeletedOwnersAndAllowsCompletedIDReuse(t *testing.T) {
 }
 
 func TestManagerBoundsDrainingOwners(t *testing.T) {
-	m := NewManager(ManagerOptions{Directory: t.TempDir()})
+	const limit = 2
+	m := NewManager(ManagerOptions{MaxInstances: limit, Directory: t.TempDir()})
 	var draining []*worker
 	defer func() {
 		for _, w := range draining {
@@ -58,7 +59,7 @@ func TestManagerBoundsDrainingOwners(t *testing.T) {
 		}
 		_ = m.Close()
 	}()
-	for n := 0; n < MaxInstances; n++ {
+	for n := 0; n < limit; n++ {
 		i := Instance{ID: fmt.Sprintf("draining-%d", n), Name: "Runtime", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 		if err := m.SetInstance(i); err != nil {
 			t.Fatal(err)

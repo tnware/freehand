@@ -1,5 +1,7 @@
-// Package local provisions and runs one explicitly selected local speech
-// engine. Call managedruntime.RunSupervisor at the beginning of main.
+// Package local provisions and runs one explicitly selected speech engine.
+// Hosts sharing a manager can also use [SpeechRequestFor] and
+// [RealtimeOptions.ForEndpoint] without opening a second engine.
+// Call managedruntime.RunSupervisor at the beginning of main.
 // Use Install in a separate setup action, then Open for offline use.
 // The caller owns the data directory and must close each engine.
 // Use errors.Is and errors.As to classify failures. Unwrapped errors may
@@ -9,7 +11,6 @@ package local
 import (
 	"context"
 	"errors"
-	"net/url"
 	"path/filepath"
 	"sync"
 
@@ -24,8 +25,11 @@ type Options struct {
 	Directory string
 	// Provider selects an engine, for example managedruntime.NeMoSpeechCPP.
 	Provider managedruntime.ProviderID
-	// Model is a file transcription model ID from the provider's catalog.
+	// Model is a transcription model ID from the provider's catalog.
 	Model string
+	// Realtime requires live dictation support at setup and startup. Set it
+	// for realtime-only models. The default requires file transcription.
+	Realtime bool
 	// DiarizationModel optionally selects a compatible NeMo speaker model.
 	// Selecting it does not request labels for every file.
 	DiarizationModel string
@@ -34,6 +38,13 @@ type Options struct {
 	// InstanceID defaults to the provider ID, as in freehand-transcribe.
 	// Preserve this value when reusing an installation.
 	InstanceID string
+}
+
+func (o Options) role() compatibility.Role {
+	if o.Realtime {
+		return compatibility.Realtime
+	}
+	return compatibility.Transcription
 }
 
 func (o Options) instance() managedruntime.Instance {
@@ -57,7 +68,7 @@ func (o Options) Validate() error {
 	if !filepath.IsAbs(o.Directory) {
 		return managedruntime.ErrUnsafePath
 	}
-	_, err := managedruntime.QualifyInstance(o.instance(), compatibility.Transcription)
+	_, err := managedruntime.QualifyInstance(o.instance(), o.role())
 	return err
 }
 
@@ -86,14 +97,14 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 	i := o.instance()
 	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}})
 	life, cancel := context.WithCancel(context.Background())
-	if err := start(ctx, life, m, i); err != nil {
+	if err := start(ctx, life, m, i, o.role()); err != nil {
 		cancel()
 		return nil, errors.Join(err, m.Close())
 	}
 	return &Engine{manager: m, instance: i, client: inference.New(), lifetime: life, cancel: cancel}, nil
 }
 
-func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntime.Instance) error {
+func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntime.Instance, role compatibility.Role) error {
 	if err := m.Initialize(life); err != nil {
 		return err
 	}
@@ -108,8 +119,11 @@ func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntim
 	if err := operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil {
 		return err
 	}
-	_, err := m.ResolveFor(i, compatibility.Transcription)
-	return err
+	ep, err := m.ResolveFor(i, role)
+	if err != nil {
+		return err
+	}
+	return ep.Validate(role)
 }
 
 // Close cancels active requests, shuts down the server and releases the
@@ -127,15 +141,7 @@ func (e *Engine) resolve(role compatibility.Role) (managedruntime.ResolvedEndpoi
 	if e.lifetime.Err() != nil {
 		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
 	}
-	ep, err := e.manager.ResolveFor(e.instance, role)
-	if err != nil {
-		return managedruntime.ResolvedEndpoint{}, err
-	}
-	u, err := url.Parse(ep.BaseURL)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil {
-		return managedruntime.ResolvedEndpoint{}, managedruntime.ErrNotReady
-	}
-	return ep, nil
+	return e.manager.ResolveFor(e.instance, role)
 }
 
 func (e *Engine) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {

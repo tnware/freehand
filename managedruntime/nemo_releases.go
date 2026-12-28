@@ -65,7 +65,9 @@ func installedNeMoRecipe(root, backend string) (platformRecipe, bool) {
 // nemoModelRelease pins every file one version of a model needs.
 type nemoModelRelease struct {
 	modelSpec
+	method ModelAcquisitionMethod
 	// Magpie only.
+	codec     modelSpec
 	tokenizer modelSpec
 	members   []nemoTokenizerMember
 	// The current runtime cannot load it.
@@ -73,11 +75,7 @@ type nemoModelRelease struct {
 }
 
 func currentNeMoModel(id string) nemoModelRelease {
-	release := nemoModelRelease{modelSpec: modelSpecs[id]}
-	if id == "magpie-tts" {
-		release.tokenizer, release.members = nemoTokenizerArchive, nemoTokenizerMembers
-	}
-	return release
+	return nemoByID[id].nemoModelRelease
 }
 
 // Models published with v0.1.0. Downloading the current file replaces them.
@@ -89,6 +87,7 @@ var previousNeMoModels = map[string]nemoModelRelease{
 	// language_to_tokenizer_mapping".
 	"magpie-tts": {
 		previousRuntimeOnly: true,
+		codec:               nemoCodecSpec,
 		modelSpec:           modelSpec{"nvidia/magpie_tts_multilingual_357m", "452ef560f972c38d5fc16476259aac9456453547", "magpie_tts_multilingual_357m.v2602.f16.gguf", "901d299a8b1df016cf81cae0089a7a7c15627b9633d033357e15a47d9a219a75", 448604832},
 		tokenizer:           modelSpec{"nvidia/magpie_tts_multilingual_357m", "452ef560f972c38d5fc16476259aac9456453547", "magpie_tts_multilingual_357m.nemo", "2b930b399933dd384b17ec16a5f1ebf921e2017b760c4fd608c11077a68793fc", 33554432},
 		members: []nemoTokenizerMember{
@@ -109,7 +108,7 @@ var previousNeMoModels = map[string]nemoModelRelease{
 // removePreviousNeMoModel reclaims the superseded files. The shared codec stays.
 func removePreviousNeMoModel(root, id string) error {
 	previous, ok := previousNeMoModels[id]
-	if !ok || previous.revision == modelSpecs[id].revision {
+	if !ok || previous.revision == nemoByID[id].revision {
 		return nil
 	}
 	return os.RemoveAll(previous.directory(root))

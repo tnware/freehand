@@ -40,16 +40,8 @@ var nemoTokenizerMembers = []nemoTokenizerMember{
 	{"model_config.yaml", "9577bfa4769981849feccd6a54d38425d81fff41ac16c282f60be97faf46ebe4", 8358},
 }
 
-func nemoModelSize(id string) int64 {
-	size := modelSpecs[id].size
-	if id == "magpie-tts" {
-		size += nemoCodecSpec.size + nemoTokenizerArchive.size
-	}
-	return size
-}
-
-func nemoTokenizerDirectory(root string) string {
-	return currentNeMoModel("magpie-tts").tokenizerDirectory(root)
+func (r nemoModelRelease) totalSize() int64 {
+	return r.size + r.codec.size + r.tokenizer.size
 }
 
 func (r nemoModelRelease) tokenizerDirectory(root string) string {
@@ -67,7 +59,7 @@ func (r nemoModelRelease) verify(ctx context.Context, root string) error {
 	if len(r.members) == 0 {
 		return nil
 	}
-	if err := checks.File(ctx, nemoCodecSpec.path(root), nemoCodecSpec.size, nemoCodecSpec.sha256); err != nil {
+	if err := checks.File(ctx, r.codec.path(root), r.codec.size, r.codec.sha256); err != nil {
 		return err
 	}
 	dir := r.tokenizerDirectory(root)
@@ -102,37 +94,40 @@ func (i nemoInstallation) installedModel(ctx context.Context, root, id string) (
 }
 
 func nemoDownloadSpecs() []modelSpec {
-	specs := make([]modelSpec, 0, len(modelSpecs)+2)
-	for _, spec := range modelSpecs {
-		specs = append(specs, spec)
+	var specs []modelSpec
+	for _, entry := range nemoCatalog {
+		specs = append(specs, entry.modelSpec)
+		if len(entry.members) != 0 {
+			specs = append(specs, entry.codec, entry.tokenizer)
+		}
 	}
-	return append(specs, nemoCodecSpec, nemoTokenizerArchive)
+	return specs
 }
 
-func nemoModelAcquiredBytes(root, id string) AcquisitionProgress {
-	progress := nemoAcquiredBytes(root, modelSpecs[id])
-	if id != "magpie-tts" {
+func (r nemoModelRelease) acquiredBytes(root string) AcquisitionProgress {
+	progress := nemoAcquiredBytes(root, r.modelSpec)
+	if len(r.members) == 0 {
 		return progress
 	}
-	progress.TotalBytes = nemoModelSize(id)
-	progress.Bytes += nemoAcquiredBytes(root, nemoCodecSpec).Bytes
-	tokenizer := nemoAcquiredBytes(root, nemoTokenizerArchive).Bytes
+	progress.TotalBytes = r.totalSize()
+	progress.Bytes += nemoAcquiredBytes(root, r.codec).Bytes
+	tokenizer := nemoAcquiredBytes(root, r.tokenizer).Bytes
 	// The CLI deletes the tar prefix once its verified tokenizer is extracted.
 	// File metadata only: extraction completion is not integrity acceptance.
 	if tokenizer == 0 {
-		complete := artifact.CheckRoot(nemoTokenizerDirectory(root)) == nil
-		for _, member := range nemoTokenizerMembers {
+		complete := artifact.CheckRoot(r.tokenizerDirectory(root)) == nil
+		for _, member := range r.members {
 			if !complete {
 				break
 			}
-			info, err := os.Lstat(filepath.Join(nemoTokenizerDirectory(root), member.name))
-			if err != nil || !info.Mode().IsRegular() || info.Size() != member.size || artifact.IsReparse(filepath.Join(nemoTokenizerDirectory(root), member.name)) {
+			info, err := os.Lstat(filepath.Join(r.tokenizerDirectory(root), member.name))
+			if err != nil || !info.Mode().IsRegular() || info.Size() != member.size || artifact.IsReparse(filepath.Join(r.tokenizerDirectory(root), member.name)) {
 				complete = false
 				break
 			}
 		}
 		if complete {
-			tokenizer = nemoTokenizerArchive.size
+			tokenizer = r.tokenizer.size
 		}
 	}
 	progress.Bytes += tokenizer
