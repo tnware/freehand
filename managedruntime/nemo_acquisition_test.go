@@ -18,7 +18,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			root := t.TempDir()
 			a, _ := managedSpeechBundleFixture(t, root)
-			spec := modelSpecs["magpie-tts"]
+			spec := testMagpie.modelSpec
 			originalLaunch := a.launch
 			release := make(chan struct{})
 			a.launch = func(ctx context.Context, exe string, args []string, dir string, env []string) (processHandle, error) {

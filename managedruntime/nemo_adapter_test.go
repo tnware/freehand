@@ -54,7 +54,7 @@ func WithManagedEndpointFixture(t *testing.T, exercise func(runtimeEndpoint)) {
 		t.Fatal(err)
 	}
 	defer p.Kill()
-	if ep.Model != "actual GGUF name" || !ep.Enabled || !ep.Realtime || ep.Profile != qualified["nemotron-3.5"].Profile {
+	if ep.Model != "actual GGUF name" || !ep.Enabled || !ep.Realtime || ep.Profile != nemoByID["nemotron-3.5"].Model.Profile {
 		t.Fatal(ep)
 	}
 	if exercise != nil {
@@ -103,12 +103,12 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 	if err := artifact.Install(ctx, root, recipe.Bundle, artifact.HTTPSource(srv.Client()), nil); err != nil {
 		t.Fatal(err)
 	}
-	original := modelSpecs["nemotron-3.5"]
+	original := nemoByID["nemotron-3.5"].modelSpec
 	spec := original
 	spec.size = 7
 	spec.sha256 = fmt.Sprintf("%x", sha256.Sum256([]byte("fixture")))
-	modelSpecs["nemotron-3.5"] = spec
-	t.Cleanup(func() { modelSpecs["nemotron-3.5"] = original })
+	nemoByID["nemotron-3.5"].modelSpec = spec
+	t.Cleanup(func() { nemoByID["nemotron-3.5"].modelSpec = original })
 	a.modelClient = func() *http.Client {
 		return &http.Client{Transport: provenanceTransport(func(r *http.Request) (*http.Response, error) {
 			if r.URL.String() != spec.source(FreehandHuggingFace).URL {
@@ -129,13 +129,13 @@ func managedAdapterFixture(t *testing.T, root string) (*nemoAdapter, *[]string) 
 			for n, arg := range args {
 				if arg == "--diar-model" {
 					diarize = true
-					if n+1 >= len(args) || (args[n+1] != modelSpecs["sortformer"].path(nemoPath(root)) && args[n+1] != modelSpecs["nemotron-3-diarization"].path(nemoPath(root))) {
+					if n+1 >= len(args) || (args[n+1] != nemoByID["sortformer"].modelSpec.path(nemoPath(root)) && args[n+1] != nemoByID["nemotron-3-diarization"].modelSpec.path(nemoPath(root))) {
 						t.Fatal("unverified diarization path")
 					}
 				}
 				if arg == "--tts-model" {
 					speech = true
-					if n+1 >= len(args) || args[n+1] != modelSpecs["magpie-tts"].path(nemoPath(root)) {
+					if n+1 >= len(args) || args[n+1] != testMagpie.modelSpec.path(nemoPath(root)) {
 						t.Fatalf("unverified speech path: %v", args)
 					}
 				}
@@ -258,7 +258,7 @@ func TestAdapterMissingInstallAndIsolation(t *testing.T) {
 	if err := a.RemoveModel(t.Context(), "../foreign"); err == nil {
 		t.Fatal("accepted unknown model")
 	}
-	spec := modelSpecs["nemotron-3.5"]
+	spec := nemoByID["nemotron-3.5"].modelSpec
 	if err := os.MkdirAll(spec.directory(root), 0700); err != nil {
 		t.Fatal(err)
 	}

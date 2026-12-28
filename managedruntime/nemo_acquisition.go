@@ -11,7 +11,7 @@ import (
 // A host source supplies the actual pinned executable inputs. Magpie's
 // tokenizer members are verified individually, without unpacking an arbitrary
 // host archive or calling the network-capable model pull command.
-func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source, report *acquisitionReporter) error {
+func (r nemoModelRelease) acquireFiles(ctx context.Context, root string, open artifact.Source, report *acquisitionReporter) error {
 	type file struct {
 		dest string
 		pin  artifact.Request
@@ -22,15 +22,15 @@ func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source
 		files = append(files, file{dest, artifact.Request{Filename: filepath.Base(dest), SHA256: digest, SizeBytes: size}})
 		total += size
 	}
-	model := modelSpecs[id]
+	model := r.modelSpec
 	add(model.path(root), model.sha256, model.size)
-	if nemoAcquisitionMethod(id) == FreehandHuggingFace {
+	if r.method == FreehandHuggingFace {
 		files[0].pin.URL = model.source(FreehandHuggingFace).URL
 	}
-	if id == "magpie-tts" {
-		add(nemoCodecSpec.path(root), nemoCodecSpec.sha256, nemoCodecSpec.size)
-		for _, member := range nemoTokenizerMembers {
-			add(filepath.Join(nemoTokenizerDirectory(root), member.name), member.sha256, member.size)
+	if len(r.members) != 0 {
+		add(r.codec.path(root), r.codec.sha256, r.codec.size)
+		for _, member := range r.members {
+			add(filepath.Join(r.tokenizerDirectory(root), member.name), member.sha256, member.size)
 		}
 	}
 	for _, f := range files {
@@ -43,7 +43,7 @@ func acquireNeMoFiles(ctx context.Context, root, id string, open artifact.Source
 		completed += f.pin.SizeBytes
 	}
 	report.update(AcquisitionProgress{Phase: "verifying", Bytes: total, TotalBytes: total})
-	return currentNeMoModel(id).verify(ctx, root)
+	return r.verify(ctx, root)
 }
 
 // NeMo v0.4.0 app/model_store.cpp suppresses curl progress for --json AND for

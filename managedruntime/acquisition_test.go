@@ -47,7 +47,7 @@ func TestDownloadStreamsProgressBeforeVerifiedTerminal(t *testing.T) {
 	}))
 	defer srv.Close()
 	defer unblock()
-	spec := modelSpecs["nemotron-3.5"]
+	spec := nemoByID["nemotron-3.5"].modelSpec
 	spec.size = 8
 	spec.sha256 = fmt.Sprintf("%x", sha256.Sum256([]byte("testdata")))
 	client := &http.Client{Transport: ggmlRewriteTransport{srv.URL, srv.Client().Transport}}

@@ -26,8 +26,8 @@ func TestManagedSpeakerCompanions(t *testing.T) {
 		},
 	} {
 		t.Run(id, func(t *testing.T) {
-			if modelSpecs[id] != want {
-				t.Fatalf("unexpected pin: %+v", modelSpecs[id])
+			if nemoByID[id].modelSpec != want {
+				t.Fatalf("unexpected pin: %+v", nemoByID[id].modelSpec)
 			}
 			testManagedSpeakerCompanion(t, id)
 		})
@@ -37,12 +37,12 @@ func TestManagedSpeakerCompanions(t *testing.T) {
 // fixtureDiarizer replaces one download with bytes the test can serve.
 func fixtureDiarizer(t *testing.T, id string) modelSpec {
 	t.Helper()
-	pin := modelSpecs[id]
-	t.Cleanup(func() { modelSpecs[id] = pin })
+	pin := nemoByID[id].modelSpec
+	t.Cleanup(func() { nemoByID[id].modelSpec = pin })
 	fixture := pin
 	fixture.size = 7
 	fixture.sha256 = fmt.Sprintf("%x", sha256.Sum256([]byte("fixture")))
-	modelSpecs[id] = fixture
+	nemoByID[id].modelSpec = fixture
 	return fixture
 }
 
@@ -176,7 +176,7 @@ func TestSwitchManagedSpeakerCompanion(t *testing.T) {
 			t.Fatal("companion change replaced transcription", err)
 		}
 		launch := strings.Join(*calls, " ")
-		if strings.Count(launch, "--diar-model") != 1 || !strings.Contains(launch, modelSpecs[id].filename) {
+		if strings.Count(launch, "--diar-model") != 1 || !strings.Contains(launch, nemoByID[id].modelSpec.filename) {
 			t.Fatalf("launched another companion: %s", launch)
 		}
 	}
