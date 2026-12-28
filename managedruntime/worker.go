@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,9 @@ type runtimeAdapter interface {
 type worker struct {
 	mu              sync.Mutex
 	publicationMu   sync.Mutex
+	directory       string
+	lockFile        *os.File
+	lockErr         error
 	configuration   workerConfig
 	changed         func(workerSnapshot)
 	logger          *slog.Logger
@@ -104,7 +108,7 @@ func (e runtimeEndpoint) serves(c workerConfig) bool {
 func newWorker(root string, p provider, cfg workerConfig, logger *slog.Logger, idle func() error, source artifact.Source) *worker {
 	d := p.descriptor()
 	return &worker{
-		configuration: cfg, provider: p, adapter: p.newAdapter(root, source),
+		directory: root, configuration: cfg, provider: p, adapter: p.newAdapter(root, source),
 		providerProcess: &providerProcess{}, logger: logger, checkIdle: idle,
 		generation: leaseGeneration.Add(1),
 		status:     Status{Supported: d.Supported, State: "not_installed", Version: d.Version, Progress: -1, Models: []Model{}},

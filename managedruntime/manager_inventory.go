@@ -133,7 +133,7 @@ func (m *Manager) finish(next []Instance, publish bool) {
 		// Admission is closed: reserve the directory until every old operation
 		// and process monitor exits, then release the owner rather than leaking it.
 		go func(w *worker) {
-			w.wg.Wait()
+			w.drain()
 			m.mu.Lock()
 			for id, retired := range m.retired {
 				if retired == w {

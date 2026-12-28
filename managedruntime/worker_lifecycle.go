@@ -17,12 +17,23 @@ func (s *worker) startup(ctx context.Context) error {
 		return nil
 	}
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.lockErr = ErrNotReady // Block other operations until startup owns the installation.
 	supported := s.status.Supported
 	s.mu.Unlock()
 	if !supported {
 		return nil
 	}
 	return s.run("startup", "", false, func(ctx context.Context) error {
+		file, err := lockInstallation(s.directory)
+		if err != nil {
+			err = &hostError{failureMessage("startup", err), err}
+		}
+		s.mu.Lock()
+		s.lockFile, s.lockErr = file, err
+		s.mu.Unlock()
+		if err != nil {
+			return err
+		}
 		if err := s.inspect(ctx); err != nil {
 			return err
 		}
@@ -72,11 +83,23 @@ func (s *worker) Close() error {
 	return waitWorkers([]*worker{s}, 8*time.Second)
 }
 
+// drain is shared by retirement and shutdown. A timeout at the caller
+// must not free an installation still in use by a worker or child process.
+func (s *worker) drain() {
+	s.wg.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lockFile != nil {
+		s.lockFile.Close()
+		s.lockFile = nil
+	}
+}
+
 func waitWorkers(workers []*worker, timeout time.Duration) error {
 	done := make(chan struct{})
 	go func() {
 		for _, w := range workers {
-			w.wg.Wait()
+			w.drain()
 		}
 		close(done)
 	}()

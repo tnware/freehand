@@ -42,7 +42,7 @@ func withWhisper(ctx context.Context, dir string, use func(managedruntime.Resolv
 }
 ```
 
-Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. There is no cross-process lock. Serialize commands sharing a directory or give them separate directories. Use an absolute, host-owned path without links or reparse points.
+Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. Supported instances take a nonblocking OS lock beside the installation before inspection. A conflicting startup reports `ErrInstallationInUse`. Close the failed manager and retry with a new one after the owner exits. The lock remains held while a deleted instance drains. The file can remain after shutdown and must be left in place. Serialize commands using older releases yourself. Use an absolute, host-owned path without links or reparse points.
 
 `Initialize` never downloads. If an auto-start selection is missing, inspection can succeed and `WaitReady` returns `ErrNotReady`. Set `AutoStart` to false for inspection or setup. Pass the host lifetime context to `Initialize`. Always call `Close`, which cancels all owners and waits against one shared eight-second deadline.
 

@@ -10,6 +10,8 @@ import (
 // the cause, which can carry private paths or peer content.
 func failureMessage(phase string, err error) string {
 	switch {
+	case errors.Is(err, ErrInstallationInUse):
+		return ErrInstallationInUse.Error()
 	case errors.Is(err, errProviderRunning):
 		return "This runtime provider is already starting or running. Stop it before starting another installation."
 	case errors.Is(err, errCUDAUnavailable):

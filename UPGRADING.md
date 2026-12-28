@@ -2,6 +2,10 @@
 
 What to change in your code when you move to a new version. [CHANGELOG.md](CHANGELOG.md) lists every change, and holds the upgrade notes for 0.1.0.
 
+## Unreleased
+
+- Supported local instances now take an exclusive lock before inspection. Leave the sibling file `managed-runtimes/.<id>.lock` (legacy `.managed-runtime.lock`) in place. Its parent must be writable. On `managedruntime.ErrInstallationInUse`, close the failed manager and retry after the other owner stops. Older releases ignore locks, so continue to serialize them. Existing IDs and model locations are unchanged.
+
 ## 0.4.1
 
 - **Magpie voices.** The downloaded Magpie file gives its voices the wrong names, so asking for John spoke as Aria. Send `ResolvedEndpoint.Voice(name)` as the voice of every managed speech request. Nothing has to be downloaded again.

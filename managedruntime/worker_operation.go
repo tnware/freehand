@@ -18,6 +18,11 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		s.mu.Unlock()
 		return nil, err
 	}
+	if phase != "startup" && s.lockErr != nil {
+		err := s.lockErr
+		s.mu.Unlock()
+		return nil, err
+	}
 	if s.ctx == nil {
 		s.mu.Unlock()
 		return nil, errors.New("managed speech has not started yet")
