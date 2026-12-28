@@ -35,9 +35,11 @@
 //
 // # Running locally
 //
-// If the application owns the server process, [go.tnw.sh/freehand/managedruntime]
+// For a single installation, [go.tnw.sh/freehand/local] provides explicit
+// setup and file transcription. For multiple instances or a custom inference
+// client, [go.tnw.sh/freehand/managedruntime]
 // can install supported engines, acquire models, and start and stop instances.
-// Call managedruntime.RunSupervisor at the start of main, before parsing flags.
+// Both require managedruntime.RunSupervisor at the start of main, before parsing flags.
 // Applications connecting to an existing endpoint can skip runtime management.
 //
 // The host controls consent, credentials, deadlines, storage, and what to do

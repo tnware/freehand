@@ -69,7 +69,7 @@ func TestNemoAcquisitionMeasuredProgressAndOutcomes(t *testing.T) {
 			}
 			defer s.Close()
 			waitWorker(t, s, "installed")
-			if err := s.DownloadModel("magpie-tts"); err != nil {
+			if _, err := s.DownloadModel("magpie-tts"); err != nil {
 				t.Fatal(err)
 			}
 			expected := outcome

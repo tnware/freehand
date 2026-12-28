@@ -62,7 +62,14 @@ func run() (result error) {
 	}
 	if len(instances) == 0 {
 		for _, provider := range manager.Providers() {
-			fmt.Printf("%s: supported=%t, catalog entries=%d\n", provider.Name, provider.Supported, len(provider.Models))
+			fmt.Printf("%s (%s), supported=%t\n", provider.ID, provider.Name, provider.Supported)
+			for _, model := range provider.Models {
+				fmt.Printf("  %s", model.ID)
+				for _, contract := range model.Contracts {
+					fmt.Printf(" %s", contract.Role)
+				}
+				fmt.Println()
+			}
 		}
 		return nil
 	}

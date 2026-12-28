@@ -95,7 +95,7 @@ func TestCUDADriverFailureOffersCPURecovery(t *testing.T) {
 	a.launch = func(context.Context, string, []string, string, []string) (processHandle, error) {
 		return nil, errors.New("private OS diagnostic")
 	}
-	if err := w.InstallBackend("cuda"); err != nil {
+	if _, err := w.InstallBackend("cuda"); err != nil {
 		t.Fatal(err)
 	}
 	w.wg.Wait()

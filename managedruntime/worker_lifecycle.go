@@ -3,6 +3,7 @@ package managedruntime
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -17,12 +18,16 @@ func (s *worker) startup(ctx context.Context) error {
 		return nil
 	}
 	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.lockErr = ErrNotReady // Block other operations until startup owns the installation.
 	supported := s.status.Supported
 	s.mu.Unlock()
 	if !supported {
 		return nil
 	}
 	return s.run("startup", "", false, func(ctx context.Context) error {
+		if err := s.ensureInstallation(); err != nil {
+			return err
+		}
 		if err := s.inspect(ctx); err != nil {
 			return err
 		}
@@ -35,6 +40,25 @@ func (s *worker) startup(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// Only the currently admitted operation may acquire the installation.
+// A catalog refresh can retry a failed lock without re-creating the worker.
+func (s *worker) ensureInstallation() error {
+	s.mu.Lock()
+	held := s.lockFile != nil
+	s.mu.Unlock()
+	if held {
+		return nil
+	}
+	file, err := lockInstallation(s.directory)
+	if err != nil {
+		err = &hostError{failureMessage("startup", err), err}
+	}
+	s.mu.Lock()
+	s.lockFile, s.lockErr = file, err
+	s.mu.Unlock()
+	return err
 }
 
 // closeNow revokes admission and cancels children before any shutdown wait.
@@ -72,12 +96,27 @@ func (s *worker) Close() error {
 	return waitWorkers([]*worker{s}, 8*time.Second)
 }
 
+// drain is shared by retirement and shutdown. A timeout at the caller
+// must not free an installation still in use by a worker or child process.
+func (s *worker) drain() {
+	s.wg.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lockFile != nil {
+		unlockInstallation(s.lockFile)
+		s.lockFile.Close()
+		s.lockFile = nil
+	}
+}
+
 func waitWorkers(workers []*worker, timeout time.Duration) error {
 	done := make(chan struct{})
+	var draining sync.WaitGroup
+	for _, w := range workers {
+		draining.Go(w.drain)
+	}
 	go func() {
-		for _, w := range workers {
-			w.wg.Wait()
-		}
+		draining.Wait()
 		close(done)
 	}()
 	select {

@@ -106,14 +106,14 @@ func TestWorkerExplicitSetupAndLifecycle(t *testing.T) {
 	a := &workerAdapter{}
 	s := testWorker(t, a)
 	waitWorker(t, s, "not_installed")
-	if err := s.Install(); err != nil {
+	if _, err := s.Install(); err != nil {
 		t.Fatal(err)
 	}
 	waitWorker(t, s, "installed")
 	if a.downloaded {
 		t.Fatal("automatic download")
 	}
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	waitWorker(t, s, "installed")
@@ -169,7 +169,7 @@ func TestEngineInstallPublishesSteadyProgress(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	waitWorker(t, s, "not_installed")
-	if err := s.Install(); err != nil {
+	if _, err := s.Install(); err != nil {
 		t.Fatal(err)
 	}
 	waitWorker(t, s, "installed")
@@ -182,7 +182,7 @@ func TestWorkerCancellationAndBusy(t *testing.T) {
 	a := &workerAdapter{installed: true, pullEntered: make(chan struct{})}
 	s := testWorker(t, a)
 	waitWorker(t, s, "installed")
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	<-a.pullEntered
@@ -217,7 +217,7 @@ func TestWorkerUnexpectedExitAndIdleGuard(t *testing.T) {
 func TestUnsupportedNeverMutates(t *testing.T) {
 	s := newTestWorker(t, false)
 	s.status.Supported = false
-	for _, f := range []func() error{s.Install, s.Remove, s.Start, s.Stop, s.Cancel, s.RefreshCatalog, func() error { return s.DownloadModel("nemotron-3.5") }, func() error { return s.RemoveModel("nemotron-3.5") }} {
+	for _, f := range []func() error{func() error { _, err := s.Install(); return err }, s.Remove, s.Start, s.Stop, s.Cancel, s.RefreshCatalog, func() error { _, err := s.DownloadModel("nemotron-3.5"); return err }, func() error { return s.RemoveModel("nemotron-3.5") }} {
 		if f() == nil {
 			t.Fatal("unsupported mutation accepted")
 		}

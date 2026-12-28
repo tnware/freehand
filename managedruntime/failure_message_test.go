@@ -16,11 +16,15 @@ func TestFailureMessagesSeparateCausesWithoutLeakingThem(t *testing.T) {
 		phase string
 		cause error
 	}{
-		"damaged download":   {"download", ErrIntegrity},
-		"damaged install":    {"start", ErrIntegrity},
-		"refused download":   {"install", ErrDownload},
-		"interrupted stream": {"install", io.ErrUnexpectedEOF},
-		"provider running":   {"start", errProviderRunning},
+		"damaged download":     {"download", ErrIntegrity},
+		"damaged install":      {"start", ErrIntegrity},
+		"refused download":     {"install", ErrDownload},
+		"interrupted stream":   {"install", io.ErrUnexpectedEOF},
+		"provider running":     {"start", errProviderRunning},
+		"missing installation": {"start", ErrNotInstalled},
+		"missing supervisor":   {"start", ErrSupervisorRequired},
+		"cuda unavailable":     {"install", errCUDAUnavailable},
+		"vulkan unavailable":   {"install", errVulkanUnavailable},
 	} {
 		message := failureMessage(tc.phase, fmt.Errorf("private diagnostic: %w", tc.cause))
 		if other, ok := seen[message]; ok || strings.Contains(message, "private") {

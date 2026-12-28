@@ -89,7 +89,7 @@ func TestPreviousNeMoInstallationKeepsWorking(t *testing.T) {
 	*calls = nil
 	for _, pull := range []func() error{
 		func() error { return a.Pull(t.Context(), "nemotron-3.5", nil) },
-		func() error { return s.DownloadModel("nemotron-3.5") },
+		func() error { _, err := s.DownloadModel("nemotron-3.5"); return err },
 	} {
 		if err := pull(); !errors.Is(err, ErrUpdateRequired) {
 			t.Fatalf("mixed a current model with the previous runtime: %v", err)

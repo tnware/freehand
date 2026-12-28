@@ -42,7 +42,7 @@ func withWhisper(ctx context.Context, dir string, use func(managedruntime.Resolv
 }
 ```
 
-Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. There is no cross-process lock. Serialize commands sharing a directory or give them separate directories. Use an absolute, host-owned path without links or reparse points.
+Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. Supported instances take a nonblocking OS lock beside the installation before inspection. A conflicting startup reports `ErrInstallationInUse`. Once the other owner stops, call `RefreshCatalog` and wait for it before retrying the operation. This also retries lock acquisition after a temporary storage failure. A refresh never starts a server. After a host crash the OS releases the lock while child cleanup can still be finishing. The lock remains held while a deleted instance drains. The file can remain after shutdown and must be left in place. Serialize commands using older releases yourself. Use an absolute, host-owned path without links or reparse points.
 
 `Initialize` never downloads. If an auto-start selection is missing, inspection can succeed and `WaitReady` returns `ErrNotReady`. Set `AutoStart` to false for inspection or setup. Pass the host lifetime context to `Initialize`. Always call `Close`, which cancels all owners and waits against one shared eight-second deadline.
 
@@ -64,7 +64,18 @@ if err := manager.Start(managedruntime.InstanceRequest{InstanceID: instance.ID})
 endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
 ```
 
-`WaitOperation` with ID zero captures the latest operation at the start of the wait. To wait for one particular operation, pass its ID from a status snapshot. Methods such as `Install` do not return the ID, so controllers that share an instance must hold a lock while they start work and read the ID. An obsolete ID returns `ErrOperationSuperseded`. Failed work returns its terminal record with `ErrOperationFailed`, and canceled work returns `context.Canceled`. A wait timeout leaves the operation running. Use `Manager.Cancel` to request cancellation. `WaitReady` joins the current operation and resolves the selected role. It never initiates work. UI hosts can observe `Instances` or `Changed` instead. Never block a callback on a wait.
+`WaitOperation` with ID zero captures the latest operation at the start of the wait. To wait for one particular operation, pass its ID from a status snapshot. For setup, use `BeginInstall`, `BeginInstallBackend` or `BeginDownloadModel` to obtain a handle at admission. Its result survives subsequent operations and manager shutdown.
+
+```go
+op, err := manager.BeginInstall(managedruntime.InstanceRequest{InstanceID: instance.ID})
+if err != nil {
+    return err
+}
+_, err = op.Wait(ctx)
+return err
+```
+
+For methods without a handle, controllers sharing an instance must serialize admission and reading the operation ID. An obsolete ID returns `ErrOperationSuperseded`. Failed work returns its terminal record with `ErrOperationFailed`, and canceled work returns `context.Canceled`. A wait timeout leaves the operation running. Use `Manager.Cancel` to request cancellation. `WaitReady` joins the current operation and resolves the selected role. It never initiates work. UI hosts can observe `Instances` or `Changed` instead. Never block a callback on a wait.
 
 Check `errors.Is(err, managedruntime.ErrOperationFailed)` before testing for context cancellation or deadline expiry. For example, a failed source transfer can match both `ErrOperationFailed` and `context.DeadlineExceeded` even when the wait itself still had time left. An explicit `Start` with missing files matches `ErrNotInstalled`. Check `ErrUnsafePath` for a rejected storage path or archive layout, `ErrIntegrity` for failed verification, `ErrDownload` for a rejected built-in HTTP download and `ErrSupervisorRequired` for missing macOS dispatch. Filesystem and host callback errors also support inspection. Keep unwrapped errors private since they can contain paths, URLs or credentials. Use the bounded `Operation.Error` in the UI.
 
@@ -84,6 +95,10 @@ options.OpenArtifact = func(ctx context.Context, pin managedruntime.ArtifactRequ
 Each request includes the expected size, digest and filename. For release archives and direct model files it also includes the official URL. URLs are empty for the Magpie bundle. Supply its pinned files directly, including the codec and each extracted tokenizer member. Freehand skips the NeMo pull command when a source is configured.
 
 Return a fresh stream that honors cancellation. The manager closes it, enforces size and digest checks and owns installation. A cache miss or verification failure ends the operation without a network fallback. The host owns authentication and redirects and can set shorter deadlines. For host sources the manager allows ten minutes times the archive count for the entire engine bundle, including extraction and verification. Each model gets 45 minutes including all companions. Omitting the callback keeps the built-in download routes.
+
+## Selection and readiness
+
+Use `Qualify` to check a catalog model. Use `QualifyInstance` to check a saved selection, including the selected companion for a role. For example, a Parakeet instance without a diarizer cannot supply file labels. Neither check touches storage or guarantees readiness. Use the live endpoint from `ResolveFor` when sending a request.
 
 ## Concurrent controllers
 

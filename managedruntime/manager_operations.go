@@ -41,6 +41,16 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 	return err
 }
 
+func (m *Manager) begin(id string, start func(*worker) (*OperationHandle, error)) (*OperationHandle, error) {
+	var h *OperationHandle
+	err := m.operation(id, func(w *worker) error {
+		var err error
+		h, err = start(w)
+		return err
+	})
+	return h, err
+}
+
 // Install asynchronously installs the pinned runtime, reusing a verified
 // installation if present. It also replaces an older or damaged runtime and
 // keeps the chosen binary. Downloaded models stay unless the new runtime cannot
@@ -48,31 +58,43 @@ func (m *Manager) operation(id string, f func(*worker) error) error {
 // llama.cpp and whisper.cpp, and the recommended binary for NeMo. Stop the instance first and wait
 // for completion with [Manager.WaitOperation] before downloading models.
 func (m *Manager) Install(r InstanceRequest) error {
+	_, err := m.BeginInstall(r)
+	return err
+}
+
+// BeginInstall starts [Manager.Install] and returns its own completion handle.
+func (m *Manager) BeginInstall(r InstanceRequest) (*OperationHandle, error) {
 	return m.install(r.InstanceID, (*worker).Install)
 }
 
 // InstallBackend asynchronously installs or switches the binary for a stopped
 // instance. See [Manager.BinaryOptions] for host requirements.
 func (m *Manager) InstallBackend(r BackendRequest) error {
-	if !knownBackend(r.Backend) {
-		return errors.New("choose a supported runtime binary")
-	}
-	return m.install(r.InstanceID, func(w *worker) error { return w.InstallBackend(r.Backend) })
+	_, err := m.BeginInstallBackend(r)
+	return err
 }
 
-func (m *Manager) install(id string, install func(*worker) error) error {
-	return m.operation(id, func(w *worker) error {
+// BeginInstallBackend starts [Manager.InstallBackend] and returns its own completion handle.
+func (m *Manager) BeginInstallBackend(r BackendRequest) (*OperationHandle, error) {
+	if !KnownBackend(r.Backend) {
+		return nil, errors.New("choose a supported runtime binary")
+	}
+	return m.install(r.InstanceID, func(w *worker) (*OperationHandle, error) { return w.InstallBackend(r.Backend) })
+}
+
+func (m *Manager) install(id string, install func(*worker) (*OperationHandle, error)) (*OperationHandle, error) {
+	return m.begin(id, func(w *worker) (*OperationHandle, error) {
 		m.mu.Lock()
 		for _, other := range m.workers {
 			if other != w && other.providerProcess == w.providerProcess {
 				m.mu.Unlock()
-				return errors.New("resolve duplicate runtime installations before installing this provider; existing installations and saved selections have been preserved")
+				return nil, errors.New("resolve duplicate runtime installations before installing this provider; existing installations and saved selections have been preserved")
 			}
 		}
 		for _, other := range m.retired {
 			if other.providerProcess == w.providerProcess {
 				m.mu.Unlock()
-				return errors.New("wait for the previous runtime installation to finish stopping")
+				return nil, errors.New("wait for the previous runtime installation to finish stopping")
 			}
 		}
 		m.mu.Unlock()
@@ -81,7 +103,7 @@ func (m *Manager) install(id string, install func(*worker) error) error {
 }
 
 // RefreshCatalog asynchronously reads and checks the local binary and model
-// files. Other operations skip files that passed before and have not changed.
+// files. It retries a failed installation lock. Other operations skip files that passed before and have not changed.
 // It does not download models or start an inference server.
 func (m *Manager) RefreshCatalog(r InstanceRequest) error {
 	return m.operation(r.InstanceID, (*worker).RefreshCatalog)
@@ -118,7 +140,13 @@ func (m *Manager) Remove(r InstanceRequest) error { return m.operation(r.Instanc
 // [Model].RequiresUpdate.
 // Downloading a model leaves the instance's saved selection unchanged.
 func (m *Manager) DownloadModel(r ModelRequest) error {
-	return m.operation(r.InstanceID, func(w *worker) error { return w.DownloadModel(r.Model) })
+	_, err := m.BeginDownloadModel(r)
+	return err
+}
+
+// BeginDownloadModel starts [Manager.DownloadModel] and returns its own completion handle.
+func (m *Manager) BeginDownloadModel(r ModelRequest) (*OperationHandle, error) {
+	return m.begin(r.InstanceID, func(w *worker) (*OperationHandle, error) { return w.DownloadModel(r.Model) })
 }
 
 // RemoveModel asynchronously deletes one model's local files. If the model

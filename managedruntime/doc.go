@@ -23,7 +23,8 @@
 // SaveInstances, Changed and CheckIdle are optional. Give the manager exclusive
 // access to its installation directories until shutdown completes. This also
 // applies during inspection, which can recover an interrupted installation.
-// Managers do not coordinate across processes.
+// An installation lock excludes other managers and
+// processes using this version. Older releases cannot observe the lock.
 //
 // # Setup and completion
 //

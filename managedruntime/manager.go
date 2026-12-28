@@ -16,8 +16,8 @@ import (
 type ManagerOptions struct {
 	// Directory is an absolute host-owned data directory. Installation and model
 	// operations reject links, reparse points, and unsafe directory ancestors.
-	// The host must give one manager exclusive access to its installation
-	// directories through shutdown. There is no cross-process lock.
+	// Each supported instance locks its installation before inspection and
+	// keeps it through shutdown. Contention returns [ErrInstallationInUse].
 	Directory string
 	// OpenArtifact optionally supplies every missing pinned archive and model
 	// file during explicit setup. With a source configured there is no fallback
@@ -286,7 +286,7 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 			return ResolvedEndpoint{}, ErrNotReady
 		}
 		catalogModel := i.ModelForRole(role)
-		c, err := Qualify(i.Provider, catalogModel, role)
+		c, err := i.contract(role)
 		if err != nil {
 			return ResolvedEndpoint{}, err
 		}

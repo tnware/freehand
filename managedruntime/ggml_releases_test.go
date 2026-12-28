@@ -126,7 +126,7 @@ func TestPreviousGGMLInstallationKeepsWorking(t *testing.T) {
 			t.Fatalf("started %q, want %q", started, want)
 		}
 		// These model files work with either release, so nothing forces an update.
-		if err := s.DownloadModel(id); err != nil {
+		if _, err := s.DownloadModel(id); err != nil {
 			t.Fatalf("the previous runtime refused a model it can load: %v", err)
 		}
 		waitWorker(t, s, "installed")

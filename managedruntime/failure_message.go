@@ -10,10 +10,18 @@ import (
 // the cause, which can carry private paths or peer content.
 func failureMessage(phase string, err error) string {
 	switch {
+	case errors.Is(err, ErrNotInstalled):
+		return ErrNotInstalled.Error()
+	case errors.Is(err, ErrSupervisorRequired):
+		return ErrSupervisorRequired.Error()
+	case errors.Is(err, ErrInstallationInUse):
+		return ErrInstallationInUse.Error()
 	case errors.Is(err, errProviderRunning):
 		return "This runtime provider is already starting or running. Stop it before starting another installation."
 	case errors.Is(err, errCUDAUnavailable):
 		return "NVIDIA CUDA requires a compatible GPU and driver. Update the NVIDIA driver or choose CPU."
+	case errors.Is(err, errVulkanUnavailable):
+		return "Vulkan requires a compatible graphics driver. Update the graphics driver or choose CPU."
 	case errors.Is(err, ErrUnsafePath):
 		return "Managed speech storage is unsafe. Choose an ordinary local directory without links."
 	}

@@ -97,7 +97,11 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 	}
 	r := ModelRequest{InstanceID: i.ID, Model: i.Model}
 	sourceErr = fmt.Errorf("private source: %w", context.Canceled)
-	err := join(m.DownloadModel(r))
+	failed, err := m.BeginDownloadModel(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = failed.Wait(t.Context())
 	op := m.Instances()[0].Status.Operation
 	if !errors.Is(err, ErrOperationFailed) || !errors.Is(err, context.Canceled) ||
 		op.Outcome != OutcomeFailed || op.Error == "" || strings.Contains(op.Error, "private source") {
@@ -106,6 +110,9 @@ func TestManagerUsesOnlyHostArtifacts(t *testing.T) {
 	sourceErr = nil
 	if err := join(m.DownloadModel(r)); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("corrupt: %v", err)
+	}
+	if original, err := failed.Wait(t.Context()); original.ID != op.ID || !errors.Is(err, context.Canceled) || !errors.Is(err, ErrOperationFailed) {
+		t.Fatal("superseded failure changed", err)
 	}
 	if _, err := os.Stat(spec.path(instanceDirectory(m.directory, i.ID))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("model published: %v", err)

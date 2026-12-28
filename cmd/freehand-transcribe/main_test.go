@@ -2,16 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"go.tnw.sh/freehand/compatibility"
 	"go.tnw.sh/freehand/inference"
 	"go.tnw.sh/freehand/managedruntime"
 )
@@ -27,6 +26,9 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 		{"help", []string{"-help"}, 0},
 		{"no files", nil, 2},
 		{"setup with audio", []string{"-setup", "file.wav"}, 2},
+		{"backend without setup", []string{"-backend", "cuda", "file.wav"}, 2},
+		{"unknown backend", []string{"-backend", "typo", "-setup"}, 2},
+		{"empty backend", []string{"-backend=", "-setup"}, 2},
 		{"cache without setup", []string{"-cache", data, "file.wav"}, 2},
 		{"empty cache must stay offline", []string{"-cache=", "-setup"}, 2},
 		{"wrong role", []string{"-provider", "llama-cpp", "-model", "s1-mini", "-setup"}, 2},
@@ -103,46 +105,20 @@ func TestOfflineAndUninstalled(t *testing.T) {
 }
 
 func TestTranscribeWritesOnlyCompletedResults(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/inference" || r.Method != "POST" || r.Header.Get("Authorization") != "" {
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-		if err := r.ParseMultipartForm(1 << 20); err != nil {
-			t.Error(err)
-			return
-		}
-		f, h, err := r.FormFile("file")
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer f.Close()
-		if h.Filename == "reject.wav" {
-			http.Error(w, "private server response", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"text":"first\nsecond"}`))
-	}))
-	defer server.Close()
-	contract, err := managedruntime.Qualify(managedruntime.WhisperCPP, "tiny.en", compatibility.Transcription)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ep := managedruntime.ResolvedEndpoint{BaseURL: server.URL, Model: "tiny.en", Contract: contract}
-	client := inference.New()
-	defer client.CloseIdleConnections()
 	var out bytes.Buffer
 	dir := t.TempDir()
-	for _, base := range []string{"one.wav", "two.wav", "reject.wav"} {
-		name := filepath.Join(dir, base)
-		if err := os.WriteFile(name, []byte("fixture"), 0600); err != nil {
-			t.Fatal(err)
+	files := []string{filepath.Join(dir, "one.wav"), filepath.Join(dir, "two.wav"), "reject.wav", "skipped.wav"}
+	failed := errors.New("fixture")
+	calls := 0
+	err := batch(t.Context(), func(ctx context.Context, name string) (inference.TranscriptionResult, error) {
+		calls++
+		if name == "reject.wav" {
+			return inference.TranscriptionResult{Text: "partial"}, failed
 		}
-		err := transcribe(t.Context(), client, ep, name, &out)
-		if (err != nil) != (base == "reject.wav") {
-			t.Fatalf("unexpected transcription result: %v", err)
-		}
+		return inference.TranscriptionResult{Text: "first\nsecond"}, nil
+	}, files, &out)
+	if !errors.Is(err, failed) || calls != 3 {
+		t.Fatalf("batch: %v, calls %d", err, calls)
 	}
 	lines := strings.Split(out.String(), "\n")
 	if len(lines) != 3 || lines[2] != "" {
@@ -153,5 +129,61 @@ func TestTranscribeWritesOnlyCompletedResults(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[n]), &got); err != nil || got["file"] != filepath.Join(dir, base) || got["text"] != "first\nsecond" {
 			t.Fatalf("line %d: %v %v", n, got, err)
 		}
+	}
+}
+
+func TestDiscovery(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want int
+		ids  []string
+	}{
+		{[]string{"providers"}, 0, []string{"llama-cpp", "nemo-speech-cpp", "whisper-cpp"}},
+		{[]string{"models", "-provider", "llama-cpp"}, 0, []string{"qwen3-asr-0.6b", "qwen3-asr-1.7b"}},
+		{[]string{"models", "-provider", "nemo-speech-cpp"}, 0, []string{"nemotron-3.5", "parakeet-tdt"}},
+		{[]string{"backends"}, 2, nil},
+		{[]string{"models", "-provider", "unknown"}, 2, nil},
+		{[]string{"models", "-setup"}, 2, nil},
+	} {
+		var out, diag bytes.Buffer
+		if code := execute(tc.args, &out, &diag); code != tc.want {
+			t.Fatalf("%v: exit %d", tc.args, code)
+		}
+		var got []string
+		for line := range strings.Lines(out.String()) {
+			var e entry
+			if err := json.Unmarshal([]byte(line), &e); err != nil {
+				t.Fatal(err)
+			}
+			if tc.args[0] == "providers" {
+				got = append(got, string(e.Provider))
+			} else {
+				if string(e.Provider) != tc.args[2] {
+					t.Fatal(e)
+				}
+				got = append(got, e.Model)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.ids) {
+			t.Errorf("%v: ids %v", tc.args, got)
+		}
+	}
+}
+
+func TestBackendDiscovery(t *testing.T) {
+	var out, diag bytes.Buffer
+	lookup := func(_ *managedruntime.Manager, r managedruntime.ProviderRequest) (managedruntime.BinaryOptions, error) {
+		return managedruntime.BinaryOptions{
+			Provider: r.Provider, Supported: true, RecommendedBackend: "cpu",
+			Options: []managedruntime.BinaryOption{{Backend: "cpu", Supported: true, Available: true}, {Backend: "cuda", Supported: true}},
+		}, nil
+	}
+	if code := discover("backends", []string{"-provider", "whisper-cpp"}, &out, &diag, lookup); code != 0 || diag.Len() > 0 {
+		t.Fatal(code, diag.String())
+	}
+	var got managedruntime.BinaryOptions
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Provider != "whisper-cpp" || got.RecommendedBackend != "cpu" || len(got.Options) != 2 || !got.Options[0].Available || got.Options[1].Available {
+		t.Fatal(got, err)
 	}
 }

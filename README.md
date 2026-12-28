@@ -31,6 +31,7 @@ Go starts a local documentation server and may download the renderer on first us
 | [`inference`](https://pkg.go.dev/go.tnw.sh/freehand/inference) | Transcribe files, request speaker activity, synthesize speech, send chat requests, or discover models and voices. |
 | [`diarization`](https://pkg.go.dev/go.tnw.sh/freehand/diarization) | Align timed transcripts with speaker activity, correct turns, and format the result offline. |
 | [`realtime`](https://pkg.go.dev/go.tnw.sh/freehand/realtime) | Stream live audio and receive provisional and final transcripts. |
+| [`local`](https://pkg.go.dev/go.tnw.sh/freehand/local) | Set up a selected installation, transcribe files, label speakers and synthesize speech with one owned process. |
 | [`managedruntime`](https://pkg.go.dev/go.tnw.sh/freehand/managedruntime) | Install engines, acquire models, and start and stop local servers. |
 | [`compatibility`](https://pkg.go.dev/go.tnw.sh/freehand/compatibility) | Check which operations and options a server protocol supports. |
 | [`modelprofile`](https://pkg.go.dev/go.tnw.sh/freehand/modelprofile) | Check how a model works with the selected server and operation. |
@@ -131,6 +132,8 @@ times produce no new attribution. Existing labels are preserved.
   intact. Format `WordsOnly`, `WhoSpokeWhen` or `Combined` with optional
   timestamps. Clone before editing across ownership boundaries.
 
+With `local`, set `Options.DiarizationModel` before setup and opening. Use `engine.TranscribeFileWithOptions(ctx, path, local.FileOptions{Diarization: true})` for files that need labels. A missing companion rejects that request before upload. See the [speakers example](examples/speakers/main.go).
+
 For a managed NeMo instance, explicitly download one optional companion and
 select it as `Instance.DiarizationModel`. `nemotron-3-diarization` is
 recommended for new setups. `sortformer` remains available, and an existing
@@ -156,11 +159,54 @@ The optional S1-mini helper in `modelprofile` owns only the trained system instr
 | llama.cpp | Transcription, realtime, cleanup | Yes | 13.3 or later |
 | whisper.cpp | Transcription | Yes | No |
 
-Every program that uses this package must call `managedruntime.RunSupervisor` at the start of `main`. The [local engine guide](managedruntime/README.md) shows how, and covers setup, updates, offline files, shared use and each engine's hardware support.
+Use `go get go.tnw.sh/freehand/local` for a single local installation. Every executable using `local` or `managedruntime` must put this dispatch at the start of `main`, before parsing flags or starting application services.
+
+```go
+if code, handled := managedruntime.RunSupervisor(os.Args); handled {
+    os.Exit(code)
+}
+```
+
+The following function uses an absolute, host-owned data directory and a model explicitly selected by the application. Call it once with `setup` enabled to install the pinned engine and model. Later calls with `setup` disabled start offline. For a batch, keep the engine open across requests.
+
+```go
+func transcribe(ctx context.Context, dir, path string, setup bool) (text string, err error) {
+    opts := local.Options{
+        Directory: dir, Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt",
+    }
+    if setup {
+        return "", local.Install(ctx, opts)
+    }
+    engine, err := local.Open(ctx, opts)
+    if err != nil {
+        return "", err
+    }
+    defer func() { err = errors.Join(err, engine.Close()) }()
+    result, err := engine.TranscribeFile(ctx, path)
+    if err != nil {
+        return "", err
+    }
+    return result.Text, nil
+}
+```
+
+`Open` uses its context for startup. Each request takes its own context. `Close` cancels active requests and stops the engine. A missing installation matches `managedruntime.ErrNotInstalled`. Use `local.Installer{Backend: "cpu", OpenArtifact: source}.Install(ctx, opts)` to choose the binary or supply an offline source. Use the same directory and instance ID for setup and use. The ID defaults to the provider ID.
+
+To load Magpie alongside a NeMo transcription model, set `opts.SpeechModel = "magpie-tts"` for setup and startup. Supply the original voice name to `engine.SynthesizeSpeech(ctx, local.SpeechRequest{Input: text, Voice: "John", Language: "en-US"})`. The engine applies the installed revision's voice mapping automatically and returns PCM16 WAV bytes. Playback belongs to the caller.
+
+Use `local.Installer.Completed` to report each successful setup step. For dynamic inventory, byte-level progress or a different inference client, use `managedruntime` directly. The [local engine guide](managedruntime/README.md) covers setup, updates, offline files, shared use and each engine's hardware support.
 
 ## Batch transcription command
 
-The [freehand-transcribe command](cmd/freehand-transcribe) uses only public library APIs. On Windows x64, run setup once, then transcribe multiple files using one process.
+The [freehand-transcribe command](cmd/freehand-transcribe) uses only public library APIs. Discover the catalog without an installation or model execution. Each command prints JSON Lines. The first two list providers and file transcription models, including entries unsupported on this host. The third checks host binary and driver availability.
+
+```sh
+freehand-transcribe providers
+freehand-transcribe models -provider llama-cpp
+freehand-transcribe backends -provider llama-cpp
+```
+
+Use `models` alone to see all providers' file models. To choose a binary explicitly, add `-backend ID` to `-setup`. On Windows x64, run setup once, then transcribe multiple files using one process.
 
 ```powershell
 $data = Join-Path $env:LOCALAPPDATA 'FreehandBatch'

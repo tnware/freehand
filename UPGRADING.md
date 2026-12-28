@@ -2,6 +2,12 @@
 
 What to change in your code when you move to a new version. [CHANGELOG.md](CHANGELOG.md) lists every change, and holds the upgrade notes for 0.1.0.
 
+## Unreleased
+
+- The new `local` package wraps one installation. Keep the supervisor dispatch at the start of `main` and reuse your original directory, instance ID and model selections. Use `Install` only during explicit setup. Pass the original voice to `Engine.SynthesizeSpeech` because it applies the Magpie correction internally.
+- Existing manager calls still work. Use `BeginInstall`, `BeginInstallBackend` and `BeginDownloadModel` to wait for an exact operation when several callers share a manager. Use `QualifyInstance` for a saved selection and `ResolveFor` for live capabilities.
+- Supported local instances now take an exclusive lock before inspection. Leave the sibling file `managed-runtimes/.<id>.lock` (legacy `.managed-runtime.lock`) in place. Its parent must be writable. On `managedruntime.ErrInstallationInUse`, retry after the other owner stops. An existing manager can reacquire the lock with `RefreshCatalog`. Older releases ignore locks, so continue to serialize them. Existing IDs and model locations are unchanged.
+
 ## 0.4.1
 
 - **Magpie voices.** The downloaded Magpie file gives its voices the wrong names, so asking for John spoke as Aria. Send `ResolvedEndpoint.Voice(name)` as the voice of every managed speech request. Nothing has to be downloaded again.

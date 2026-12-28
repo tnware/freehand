@@ -93,10 +93,29 @@ func TestWaitOperationTerminalErrors(t *testing.T) {
 	if op, err := m.WaitOperation(ctx, i.ID, 0); !errors.Is(err, ErrOperationFailed) || !errors.Is(err, ErrNotInstalled) || op.Outcome != OutcomeFailed || op.Error == "" {
 		t.Fatalf("failed %+v: %v", op, err)
 	}
-	if err := m.DownloadModel(ModelRequest{InstanceID: i.ID, Model: i.Model}); err != nil {
+	install, err := m.BeginInstall(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.WaitOperation(ctx, i.ID, install.ID()); err != nil {
+		t.Fatal(err)
+	}
+	download, err := m.BeginDownloadModel(ModelRequest{InstanceID: i.ID, Model: i.Model})
+	if err != nil {
 		t.Fatal(err)
 	}
 	awaitConcurrency(t, a.pullEntered)
+	if h, err := m.BeginInstall(req); h != nil || !errors.Is(err, ErrBusy) {
+		t.Fatal("accepted conflicting installation", err)
+	}
+	if op, err := install.Wait(ctx); err != nil || op.ID != install.ID() || op.Kind != "install" {
+		t.Fatal("lost completed installation", op, err)
+	}
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := download.Wait(canceled); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 	if err := m.Cancel(req); err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +124,9 @@ func TestWaitOperationTerminalErrors(t *testing.T) {
 	}
 	if err := m.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if op, err := download.Wait(ctx); !errors.Is(err, context.Canceled) || op.ID != download.ID() || op.Outcome != OutcomeCancelled {
+		t.Fatal("lost canceled operation", op, err)
 	}
 	if _, err := m.WaitOperation(ctx, i.ID, 0); !errors.Is(err, ErrNotReady) {
 		t.Fatal(err)
