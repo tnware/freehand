@@ -36,12 +36,18 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 		return errors.New("choose a supported runtime binary")
 	}
 	i := o.instance()
-	m := managedruntime.NewManager(managedruntime.ManagerOptions{Directory: o.Directory, Instances: []managedruntime.Instance{i}, OpenArtifact: s.OpenArtifact})
+	m := managedruntime.NewManager(managedruntime.ManagerOptions{
+		Directory:    o.Directory,
+		Instances:    []managedruntime.Instance{i},
+		OpenArtifact: s.OpenArtifact,
+	})
 	defer func() { err = errors.Join(err, m.Close()) }()
-	if err = m.Initialize(ctx); err != nil {
+	// Ending a wait returns the caller's context error. Close then cancels
+	// and drains the manager without racing the wait for inspection.
+	if err = m.Initialize(context.WithoutCancel(ctx)); err != nil {
 		return err
 	}
-	if _, err = m.WaitOperation(ctx, i.ID, 0); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
+	if err = operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
 		return fmt.Errorf("inspect: %w", err)
 	}
 	if err = ctx.Err(); err != nil {
@@ -56,7 +62,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if err != nil {
 		return err
 	}
-	if _, err = op.Wait(ctx); err != nil {
+	if err = operationError(op.Wait(ctx)); err != nil {
 		return fmt.Errorf("install: %w", err)
 	}
 	for _, id := range []string{i.Model, i.DiarizationModel, i.SpeechModel} {
@@ -70,7 +76,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 		if err != nil {
 			return err
 		}
-		if _, err = op.Wait(ctx); err != nil {
+		if err = operationError(op.Wait(ctx)); err != nil {
 			return fmt.Errorf("download model: %w", err)
 		}
 	}

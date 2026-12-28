@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -85,6 +87,9 @@ func TestLocalFileLifecycle(t *testing.T) {
 		t.Fatal("installation identity", err)
 	}
 	path := filepath.Join(t.TempDir(), "audio.wav")
+	if _, err := engine.TranscribeFile(ctx, path); !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), path) {
+		t.Fatal("missing file classification or privacy")
+	}
 	if err := os.WriteFile(path, []byte("sample"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -220,5 +225,32 @@ func TestLocalSpeechVoicePerRevision(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}
+	}
+}
+
+func TestLocalInterruptedInstallReleasesOwnership(t *testing.T) {
+	ctx, stop := context.WithTimeout(t.Context(), testwait.Limit)
+	defer stop()
+	f := managedruntime.LocalProviderFixture(t, "")
+	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt"}
+	aborted, cancel := context.WithCancel(ctx)
+	defer cancel()
+	installer := local.Installer{OpenArtifact: func(work context.Context, _ managedruntime.ArtifactRequest) (io.ReadCloser, error) {
+		cancel()
+		<-work.Done()
+		return nil, work.Err()
+	}}
+	if err := installer.Install(aborted, o); !errors.Is(err, context.Canceled) || errors.Is(err, managedruntime.ErrOperationFailed) {
+		t.Fatal("interrupted download", err)
+	}
+	installer.OpenArtifact = func(context.Context, managedruntime.ArtifactRequest) (io.ReadCloser, error) {
+		return nil, &os.PathError{Op: "open", Path: "private-cache", Err: os.ErrPermission}
+	}
+	err := installer.Install(ctx, o)
+	if !errors.Is(err, os.ErrPermission) || !errors.Is(err, managedruntime.ErrOperationFailed) || strings.Contains(err.Error(), "private-cache") {
+		t.Fatal("lost failure classification or exposed source path")
+	}
+	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model}) || f.Launches != 0 {
+		t.Fatal("retry after failed download", err)
 	}
 }

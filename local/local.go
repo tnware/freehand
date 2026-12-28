@@ -2,6 +2,8 @@
 // engine. Call managedruntime.RunSupervisor at the beginning of main.
 // Use Install in a separate setup action, then Open for offline use.
 // The caller owns the data directory and must close each engine.
+// Use errors.Is and errors.As to classify failures. Unwrapped errors may
+// contain sensitive information and should not be displayed.
 package local
 
 import (
@@ -39,7 +41,14 @@ func (o Options) instance() managedruntime.Instance {
 	if id == "" {
 		id = string(o.Provider)
 	}
-	return managedruntime.Instance{ID: id, Name: string(o.Provider), Provider: o.Provider, Model: o.Model, DiarizationModel: o.DiarizationModel, SpeechModel: o.SpeechModel}
+	return managedruntime.Instance{
+		ID:               id,
+		Name:             string(o.Provider),
+		Provider:         o.Provider,
+		Model:            o.Model,
+		DiarizationModel: o.DiarizationModel,
+		SpeechModel:      o.SpeechModel,
+	}
 }
 
 // Validate checks the selection and absolute path without accessing storage.
@@ -90,13 +99,16 @@ func start(ctx, life context.Context, m *managedruntime.Manager, i managedruntim
 	}
 	// No other controller can change this private manager. Explicit Start
 	// distinguishes a missing installation from an unavailable endpoint.
-	if _, err := m.WaitOperation(ctx, i.ID, 0); err != nil {
+	if err := operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil {
 		return err
 	}
 	if err := m.Start(managedruntime.InstanceRequest{InstanceID: i.ID}); err != nil {
 		return err
 	}
-	_, err := m.WaitReady(ctx, i, compatibility.Transcription)
+	if err := operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil {
+		return err
+	}
+	_, err := m.ResolveFor(i, compatibility.Transcription)
 	return err
 }
 

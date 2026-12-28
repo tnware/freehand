@@ -14,6 +14,7 @@ import (
 type LocalFixture struct {
 	nemoProvider
 	workerAdapter
+	source        artifact.Source
 	BaseURL       string
 	Launches      int
 	Downloads     []string
@@ -38,6 +39,7 @@ func (f *LocalFixture) descriptor() ProviderDescriptor {
 }
 
 func (f *LocalFixture) newAdapter(root string, source artifact.Source) runtimeAdapter {
+	f.source = source
 	return f
 }
 
@@ -61,6 +63,13 @@ func (f *LocalFixture) InstallBackend(ctx context.Context, backend string, progr
 func (f *LocalFixture) Pull(ctx context.Context, id string, _ func(AcquisitionProgress)) error {
 	if !f.installed {
 		return errors.New("model before engine")
+	}
+	if f.source != nil {
+		r, err := f.source(ctx, artifact.Request{Filename: id})
+		if err != nil {
+			return err
+		}
+		r.Close()
 	}
 	f.Downloads = append(f.Downloads, id)
 	return nil

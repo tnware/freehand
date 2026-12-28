@@ -31,21 +31,30 @@ func (e *Engine) TranscribeFileWithOptions(ctx context.Context, path string, opt
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+	if opts.MaxBytes < 0 {
+		return zero, errors.New("audio size limit must be nonnegative")
+	}
 	// Reject named pipes before open and check the opened file itself as well.
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		return zero, &displayError{"cannot inspect audio file", err}
+	}
+	if !info.Mode().IsRegular() {
 		return zero, errors.New("expected a regular audio file")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return zero, errors.New("cannot open audio file")
+		return zero, &displayError{"cannot open audio file", err}
 	}
 	defer f.Close()
 	info, err = f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+	if err != nil {
+		return zero, &displayError{"cannot inspect audio file", err}
+	}
+	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return zero, errors.New("expected a nonempty regular audio file")
 	}
-	if opts.MaxBytes != 0 && info.Size() > opts.MaxBytes {
+	if opts.MaxBytes > 0 && info.Size() > opts.MaxBytes {
 		return zero, errors.New("audio exceeds the selected size limit")
 	}
 	ctx, cancel := e.requestContext(ctx)
@@ -58,8 +67,13 @@ func (e *Engine) TranscribeFileWithOptions(ctx context.Context, path string, opt
 		return zero, &inference.Error{Kind: inference.KindInvalidSettings, Message: "speaker labels require a loaded companion"}
 	}
 	return e.client.TranscribeFile(ctx, inference.FileTranscriptionRequest{
-		Endpoint: inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true},
-		Model:    ep.Model, CompatibilityProfile: ep.Contract.CompatibilityProfile, ModelProfile: ep.Contract.ModelProfile,
-		Reader: f, Size: info.Size(), Filename: filepath.Base(path), Diarization: opts.Diarization,
+		Endpoint:             inference.Endpoint{BaseURL: ep.BaseURL, AllowInsecureHTTP: true},
+		Model:                ep.Model,
+		CompatibilityProfile: ep.Contract.CompatibilityProfile,
+		ModelProfile:         ep.Contract.ModelProfile,
+		Reader:               f,
+		Size:                 info.Size(),
+		Filename:             filepath.Base(path),
+		Diarization:          opts.Diarization,
 	})
 }
