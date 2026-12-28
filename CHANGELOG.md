@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/tnware/freehand/compare/v0.4.1...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* simplify local speech setup, transcription and synthesis ([#24](https://github.com/tnware/freehand/issues/24)) ([f841ad6](https://github.com/tnware/freehand/commit/f841ad67677e721810369a6fb453c261ebf57c09))
+
 ## [0.4.1](https://github.com/tnware/freehand/compare/v0.4.0...v0.4.1) (2026-12-28)
 
 
