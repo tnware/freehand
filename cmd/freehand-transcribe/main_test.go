@@ -25,6 +25,9 @@ func TestUsageNeverStartsSetup(t *testing.T) {
 	}{
 		{"help", []string{"-help"}, 0},
 		{"no files", nil, 2},
+		{"empty provider", []string{"-provider=", "-setup"}, 2},
+		{"empty directory", []string{"-data=", "-setup"}, 2},
+		{"missing model", []string{"-model=", "-setup"}, 2},
 		{"setup with audio", []string{"-setup", "file.wav"}, 2},
 		{"backend without setup", []string{"-backend", "cuda", "file.wav"}, 2},
 		{"unknown backend", []string{"-backend", "typo", "-setup"}, 2},
@@ -185,5 +188,51 @@ func TestBackendDiscovery(t *testing.T) {
 	var got managedruntime.BinaryOptions
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Provider != "whisper-cpp" || got.RecommendedBackend != "cpu" || len(got.Options) != 2 || !got.Options[0].Available || got.Options[1].Available {
 		t.Fatal(got, err)
+	}
+}
+
+func TestUniqueFileModelSelection(t *testing.T) {
+	m := managedruntime.NewManager(managedruntime.ManagerOptions{})
+	defer m.Close()
+	catalog := m.Providers()
+	for id, want := range map[string]managedruntime.ProviderID{"tiny.en": managedruntime.WhisperCPP, "parakeet-tdt": managedruntime.NeMoSpeechCPP, "qwen3-asr-0.6b": managedruntime.LlamaCPP, "tiny.": "", "s1-mini": "", "voxtral-mini-realtime": ""} {
+		if got := uniqueProvider(catalog, id); got != want {
+			t.Fatalf("%s: %q", id, got)
+		}
+	}
+	for _, p := range catalog {
+		if p.ID == managedruntime.WhisperCPP {
+			p.ID = "other"
+			p.Supported = !p.Supported
+			catalog = append(catalog, p)
+			break
+		}
+	}
+	if uniqueProvider(catalog, "tiny.en") != "" {
+		t.Fatal("ambiguous provider chosen")
+	}
+}
+
+func TestBatchDefaultsUseDedicatedCache(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"XDG_CACHE_HOME", "HOME", "LocalAppData"} {
+		t.Setenv(name, root)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil || !strings.HasPrefix(cache, root) {
+		t.Fatal("test cache is not isolated")
+	}
+	var out, diag bytes.Buffer
+	if code := execute([]string{"-model", "tiny.en", "-setup", "-cache", t.TempDir()}, &out, &diag); code != 1 || out.Len() != 0 {
+		t.Fatalf("offline setup exit %d", code)
+	}
+	m := managedruntime.NewManager(managedruntime.ManagerOptions{})
+	defer m.Close()
+	for _, p := range m.Providers() {
+		if p.ID == managedruntime.WhisperCPP && p.Supported {
+			if _, err := os.Stat(filepath.Join(cache, "freehand-transcribe", "managed-runtimes", ".whisper-cpp.lock")); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
