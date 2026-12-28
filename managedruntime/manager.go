@@ -110,6 +110,20 @@ type ResolvedEndpoint struct {
 	Model string `json:"model"`
 	// Contract holds the profiles to send in requests.
 	Contract Contract `json:"contract"`
+
+	swappedVoices bool
+}
+
+// Voice returns what to send as the voice for name, which is usually name
+// itself. Call it for every speech request: some model files give their voices
+// the wrong names, and the server would otherwise speak with another voice.
+func (e ResolvedEndpoint) Voice(name string) string {
+	if e.swappedVoices {
+		if id, ok := magpieSpeakerIDs[name]; ok {
+			return id
+		}
+	}
+	return name
 }
 
 // Manager owns the configured instances and their child processes. Construct
@@ -302,7 +316,7 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 		if model == "" {
 			return ResolvedEndpoint{}, ErrNotReady
 		}
-		return ResolvedEndpoint{InstanceID: i.ID, Provider: i.Provider, CatalogModel: catalogModel, Generation: w.generation, BaseURL: ep.BaseURL, Model: model, Contract: c}, nil
+		return ResolvedEndpoint{InstanceID: i.ID, Provider: i.Provider, CatalogModel: catalogModel, Generation: w.generation, BaseURL: ep.BaseURL, Model: model, Contract: c, swappedVoices: role == compatibility.Speech && ep.SwappedVoices}, nil
 	}
 	return ResolvedEndpoint{}, ErrNotReady
 }

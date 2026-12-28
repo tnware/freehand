@@ -22,6 +22,9 @@ type runtimeEndpoint struct {
 	CleanupModel    string
 	Realtime        bool
 	Profile         string
+	// SwappedVoices reports that the loaded speech file lists its voice names
+	// in the wrong order. See magpieSpeakerIDs.
+	SwappedVoices bool
 }
 
 type runtimeAdapter interface {
