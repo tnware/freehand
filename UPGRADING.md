@@ -4,7 +4,7 @@ What to change in your code when you move to a new version. [CHANGELOG.md](CHANG
 
 ## Unreleased
 
-- Supported local instances now take an exclusive lock before inspection. Leave the sibling file `managed-runtimes/.<id>.lock` (legacy `.managed-runtime.lock`) in place. Its parent must be writable. On `managedruntime.ErrInstallationInUse`, close the failed manager and retry after the other owner stops. Older releases ignore locks, so continue to serialize them. Existing IDs and model locations are unchanged.
+- Supported local instances now take an exclusive lock before inspection. Leave the sibling file `managed-runtimes/.<id>.lock` (legacy `.managed-runtime.lock`) in place. Its parent must be writable. On `managedruntime.ErrInstallationInUse`, retry after the other owner stops. An existing manager can reacquire the lock with `RefreshCatalog`. Older releases ignore locks, so continue to serialize them. Existing IDs and model locations are unchanged.
 
 ## 0.4.1
 

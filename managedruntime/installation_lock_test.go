@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	"go.tnw.sh/freehand/internal/testwait"
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
@@ -49,8 +50,14 @@ func TestInstallationOwnershipThroughRetirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := open(ErrInstallationInUse)
-	if err := second.RefreshCatalog(InstanceRequest{InstanceID: i.ID}); !errors.Is(err, ErrInstallationInUse) {
+	if err := second.Remove(InstanceRequest{InstanceID: i.ID}); !errors.Is(err, ErrInstallationInUse) {
 		t.Fatalf("bypassed ownership: %v", err)
+	}
+	if err := second.RefreshCatalog(InstanceRequest{InstanceID: i.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.WaitOperation(t.Context(), i.ID, 0); !errors.Is(err, ErrInstallationInUse) {
+		t.Fatal("refresh bypassed ownership", err)
 	}
 	other, err := lockInstallation(instanceDirectory(dir, "other"))
 	if err != nil {
@@ -74,7 +81,12 @@ func TestInstallationOwnershipThroughRetirement(t *testing.T) {
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	open(nil)
+	if err := second.RefreshCatalog(InstanceRequest{InstanceID: i.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.WaitOperation(t.Context(), i.ID, 0); err != nil {
+		t.Fatal("could not reacquire", err)
+	}
 	if _, err := os.Stat(filepath.Join(root, "runtime")); err != nil {
 		t.Fatal("successor failed to recover", err)
 	}
@@ -127,10 +139,40 @@ func TestInstallationLockProcessExit(t *testing.T) {
 
 func TestInstallationLockRejectsUnsafePath(t *testing.T) {
 	dir := t.TempDir()
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(t.TempDir(), link); err == nil {
+		if _, err := lockInstallation(filepath.Join(link, "voice")); !errors.Is(err, ErrUnsafePath) {
+			t.Fatal("followed symlink", err)
+		}
+	}
 	if err := os.Mkdir(filepath.Join(dir, ".voice.lock"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := lockInstallation(filepath.Join(dir, "voice")); !errors.Is(err, ErrUnsafePath) {
 		t.Fatal(err)
 	}
+}
+
+func TestShutdownReleasesDrainedInstallationsIndependently(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ready")
+	file, err := lockInstallation(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	synctest.Test(t, func(t *testing.T) {
+		blocked, ready := &worker{}, &worker{lockFile: file}
+		blocked.wg.Add(1)
+		defer blocked.wg.Done()
+		// The host's wait has expired while the first worker is still draining.
+		if err := waitWorkers([]*worker{blocked, ready}, 0); err == nil {
+			t.Fatal("unexpected shutdown success")
+		}
+		synctest.Wait()
+		next, err := lockInstallation(root)
+		if err != nil {
+			t.Fatal("unrelated installation retained", err)
+		}
+		next.Close()
+	})
 }

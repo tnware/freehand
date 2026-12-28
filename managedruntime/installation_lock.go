@@ -8,8 +8,8 @@ import (
 	"go.tnw.sh/freehand/managedruntime/internal/artifact"
 )
 
-// ErrInstallationInUse means another owner holds this installation. Close
-// this manager and initialize a new one after the other owner has stopped.
+// ErrInstallationInUse means another owner holds this installation. Use
+// [Manager.RefreshCatalog] to retry after that owner has stopped.
 var ErrInstallationInUse = errors.New("another manager owns this runtime installation")
 
 // The sibling survives removal, repair and replacement of the entire tree.

@@ -18,7 +18,9 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		s.mu.Unlock()
 		return nil, err
 	}
-	if phase != "startup" && s.lockErr != nil {
+	// Reserve the first lock attempt for startup. Only refresh can retry it.
+	retryLock := phase == "catalog" && s.lockErr != ErrNotReady
+	if phase != "startup" && !retryLock && s.lockErr != nil {
 		err := s.lockErr
 		s.mu.Unlock()
 		return nil, err

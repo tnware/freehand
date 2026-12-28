@@ -145,6 +145,9 @@ func (s *worker) install(install func(context.Context, func(float64)) (string, e
 // RefreshCatalog reads every installed file again instead of trusting earlier checks.
 func (s *worker) RefreshCatalog() error {
 	return s.run("catalog", "", false, func(ctx context.Context) error {
+		if err := s.ensureInstallation(); err != nil {
+			return err
+		}
 		s.recheck()
 		return s.inspect(ctx)
 	})

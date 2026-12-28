@@ -15,3 +15,7 @@ func tryLock(f *os.File) error {
 	}
 	return err
 }
+
+// A child between fork and exec can still share our open file description.
+// Explicit unlock makes the installation reusable before that copy closes.
+func unlockInstallation(f *os.File) { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN) }

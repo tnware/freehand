@@ -103,7 +103,7 @@ func (m *Manager) install(id string, install func(*worker) (*OperationHandle, er
 }
 
 // RefreshCatalog asynchronously reads and checks the local binary and model
-// files. Other operations skip files that passed before and have not changed.
+// files. It retries a failed installation lock. Other operations skip files that passed before and have not changed.
 // It does not download models or start an inference server.
 func (m *Manager) RefreshCatalog(r InstanceRequest) error {
 	return m.operation(r.InstanceID, (*worker).RefreshCatalog)

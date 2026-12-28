@@ -13,3 +13,7 @@ func tryLock(f *os.File) error {
 	}
 	return err
 }
+
+func unlockInstallation(f *os.File) {
+	_ = windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &windows.Overlapped{})
+}
