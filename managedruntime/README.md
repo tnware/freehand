@@ -42,6 +42,8 @@ func withWhisper(ctx context.Context, dir string, use func(managedruntime.Resolv
 }
 ```
 
+Use a distinct ID for each installation, even when several run the same provider. Each has its own files, process and endpoint. Set `ManagerOptions.MaxInstances` to cap the number of active and draining installations together. Set `SingleInstancePerProvider` to reject new copies and share one process slot per provider. Existing copies remain available for recovery under that policy. Remove extra entries before reinstalling the provider.
+
 Give one manager exclusive access to its installation directories until shutdown finishes. This includes inspection, which can recover a previous installation. Supported instances take a nonblocking OS lock beside the installation before inspection. A conflicting startup reports `ErrInstallationInUse`. Once the other owner stops, call `RefreshCatalog` and wait for it before retrying the operation. This also retries lock acquisition after a temporary storage failure. A refresh never starts a server. After a host crash the OS releases the lock while child cleanup can still be finishing. The lock remains held while a deleted instance drains. The file can remain after shutdown and must be left in place. Serialize commands using older releases yourself. Use an absolute, host-owned path without links or reparse points.
 
 `Initialize` never downloads. If an auto-start selection is missing, inspection can succeed and `WaitReady` returns `ErrNotReady`. Set `AutoStart` to false for inspection or setup. Pass the host lifetime context to `Initialize`. Always call `Close`, which cancels all owners and waits against one shared eight-second deadline.

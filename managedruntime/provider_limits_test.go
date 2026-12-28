@@ -2,6 +2,7 @@ package managedruntime
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -29,7 +30,7 @@ func TestProviderProcessAdmissionRetainsStoppingOwner(t *testing.T) {
 	one := Instance{ID: LegacyInstanceID, Name: "One", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 	two := one
 	two.ID = "copy"
-	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{one, two}})
+	m := NewManager(ManagerOptions{SingleInstancePerProvider: true, Directory: t.TempDir(), Instances: []Instance{one, two}})
 	done := make(chan struct{})
 	defer func() { close(done); _ = m.Close() }()
 	for _, w := range m.workers {
@@ -64,7 +65,7 @@ func TestProviderInstallRejectsLegacyDuplicates(t *testing.T) {
 	one := Instance{ID: LegacyInstanceID, Name: "One", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 	two := one
 	two.ID = "copy"
-	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{one, two}})
+	m := NewManager(ManagerOptions{SingleInstancePerProvider: true, Directory: t.TempDir(), Instances: []Instance{one, two}})
 	defer m.Close()
 	for _, w := range m.workers {
 		w.status.Supported = true
@@ -85,7 +86,7 @@ func TestProviderInventoryRejectsNewCopiesPreservesLegacyRecovery(t *testing.T) 
 	one := Instance{ID: LegacyInstanceID, Name: "Existing", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
 	two := one
 	two.ID = "existing-copy"
-	m := NewManager(ManagerOptions{Directory: t.TempDir(), Instances: []Instance{one, two}})
+	m := NewManager(ManagerOptions{SingleInstancePerProvider: true, Directory: t.TempDir(), Instances: []Instance{one, two}})
 	defer m.Close()
 	if m.initErr != nil {
 		t.Fatal("repairable inventory rejected", m.initErr)
@@ -111,10 +112,37 @@ func TestProviderInventoryRejectsNewCopiesPreservesLegacyRecovery(t *testing.T) 
 	if err := m.SetInstance(three); err == nil {
 		t.Fatal("created duplicate of retained provider")
 	}
-	fresh := NewManager(ManagerOptions{Directory: t.TempDir()})
+	fresh := NewManager(ManagerOptions{SingleInstancePerProvider: true, Directory: t.TempDir()})
 	defer fresh.Close()
 	if r, err := fresh.ReserveInstances([]Instance{one, two}); err == nil {
 		r.Finish(false)
 		t.Fatal("fresh duplicate inventory accepted")
+	}
+}
+
+func TestInstallBeyondHistoricalProviderAndInventoryLimits(t *testing.T) {
+	m := NewManager(ManagerOptions{Directory: t.TempDir()})
+	defer m.Close()
+	for n := range MaxInstances + 1 {
+		i := Instance{ID: fmt.Sprintf("speech-%d", n), Name: "Speech", Provider: NeMoSpeechCPP, Model: "nemotron-3.5"}
+		if err := m.SetInstance(i); err != nil {
+			t.Fatal(err)
+		}
+		w := m.workers[i.ID]
+		w.status.Supported = true
+		w.adapter = &workerAdapter{}
+	}
+	if err := m.Initialize(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range m.instances[:2] {
+		waitInstance(t, m, i.ID, "not_installed")
+		h, err := m.BeginInstall(InstanceRequest{InstanceID: i.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = h.Wait(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -70,8 +70,10 @@ func TestInstanceQualificationAndInventoryBounds(t *testing.T) {
 	if ValidateInstances([]Instance{valid, valid}) == nil {
 		t.Fatal("accepted duplicate IDs")
 	}
-	if ValidateInstances(make([]Instance, MaxInstances+1)) == nil {
-		t.Fatal("accepted unbounded inventory")
+	second := valid
+	second.ID = "speech-two"
+	if validateInventory([]Instance{valid, second}, 1) == nil || validateInventory(nil, -1) == nil {
+		t.Fatal("ignored host inventory limit")
 	}
 }
 

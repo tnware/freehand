@@ -4,6 +4,10 @@ What to change in your code when you move to a new version. [CHANGELOG.md](CHANG
 
 ## Unreleased
 
+- Managers now allow several installations of a provider and have no default inventory cap. To keep the old limits, set `ManagerOptions{MaxInstances: 8, SingleInstancePerProvider: true}` alongside your existing options. Check the host limit before saving settings. `ValidateInstances` checks selections and unique IDs. Keep each ID stable to reuse its files. Existing copies with auto-start enabled can now run together unless you select the single-instance policy.
+
+## 0.5.0
+
 - The new `local` package wraps one installation. Keep the supervisor dispatch at the start of `main` and reuse your original directory, instance ID and model selections. Use `Install` only during explicit setup. Pass the original voice to `Engine.SynthesizeSpeech` because it applies the Magpie correction internally.
 - Existing manager calls still work. Use `BeginInstall`, `BeginInstallBackend` and `BeginDownloadModel` to wait for an exact operation when several callers share a manager. Use `QualifyInstance` for a saved selection and `ResolveFor` for live capabilities.
 - Supported local instances now take an exclusive lock before inspection. Leave the sibling file `managed-runtimes/.<id>.lock` (legacy `.managed-runtime.lock`) in place. Its parent must be writable. On `managedruntime.ErrInstallationInUse`, retry after the other owner stops. An existing manager can reacquire the lock with `RefreshCatalog`. Older releases ignore locks, so continue to serialize them. Existing IDs and model locations are unchanged.

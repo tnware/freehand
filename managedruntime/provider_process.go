@@ -8,7 +8,7 @@ import (
 
 var errProviderRunning = errors.New("this runtime provider is already starting or running; stop it before starting another installation")
 
-// Shared by all current and retired workers of a provider. Keep the child
+// Per installation, or shared across a provider when requested. Keep the child
 // identity until actual exit, even after cancellation clears its endpoint.
 // Holding this lock through Start also fences concurrent auto-starts.
 type providerProcess struct {
