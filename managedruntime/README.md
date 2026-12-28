@@ -64,7 +64,18 @@ if err := manager.Start(managedruntime.InstanceRequest{InstanceID: instance.ID})
 endpoint, err := manager.WaitReady(ctx, instance, compatibility.Transcription)
 ```
 
-`WaitOperation` with ID zero captures the latest operation at the start of the wait. To wait for one particular operation, pass its ID from a status snapshot. Methods such as `Install` do not return the ID, so controllers that share an instance must hold a lock while they start work and read the ID. An obsolete ID returns `ErrOperationSuperseded`. Failed work returns its terminal record with `ErrOperationFailed`, and canceled work returns `context.Canceled`. A wait timeout leaves the operation running. Use `Manager.Cancel` to request cancellation. `WaitReady` joins the current operation and resolves the selected role. It never initiates work. UI hosts can observe `Instances` or `Changed` instead. Never block a callback on a wait.
+`WaitOperation` with ID zero captures the latest operation at the start of the wait. To wait for one particular operation, pass its ID from a status snapshot. For setup, use `BeginInstall`, `BeginInstallBackend` or `BeginDownloadModel` to obtain a handle at admission. Its result survives subsequent operations and manager shutdown.
+
+```go
+op, err := manager.BeginInstall(managedruntime.InstanceRequest{InstanceID: instance.ID})
+if err != nil {
+    return err
+}
+_, err = op.Wait(ctx)
+return err
+```
+
+For methods without a handle, controllers sharing an instance must serialize admission and reading the operation ID. An obsolete ID returns `ErrOperationSuperseded`. Failed work returns its terminal record with `ErrOperationFailed`, and canceled work returns `context.Canceled`. A wait timeout leaves the operation running. Use `Manager.Cancel` to request cancellation. `WaitReady` joins the current operation and resolves the selected role. It never initiates work. UI hosts can observe `Instances` or `Changed` instead. Never block a callback on a wait.
 
 Check `errors.Is(err, managedruntime.ErrOperationFailed)` before testing for context cancellation or deadline expiry. For example, a failed source transfer can match both `ErrOperationFailed` and `context.DeadlineExceeded` even when the wait itself still had time left. An explicit `Start` with missing files matches `ErrNotInstalled`. Check `ErrUnsafePath` for a rejected storage path or archive layout, `ErrIntegrity` for failed verification, `ErrDownload` for a rejected built-in HTTP download and `ErrSupervisorRequired` for missing macOS dispatch. Filesystem and host callback errors also support inspection. Keep unwrapped errors private since they can contain paths, URLs or credentials. Use the bounded `Operation.Error` in the UI.
 

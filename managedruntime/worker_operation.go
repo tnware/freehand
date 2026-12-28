@@ -8,22 +8,23 @@ import (
 
 // run reserves admission before calling guards so operations on this worker cannot overlap.
 func (s *worker) run(phase, state string, guard bool, work func(context.Context) error) error {
-	return s.runOperation(phase, state, guard, "", work)
+	_, err := s.runOperation(phase, state, guard, "", work)
+	return err
 }
 
-func (s *worker) runOperation(phase, state string, guard bool, model string, work func(context.Context) error) error {
+func (s *worker) runOperation(phase, state string, guard bool, model string, work func(context.Context) error) (*OperationHandle, error) {
 	s.mu.Lock()
 	if err := s.admitLocked(); err != nil {
 		s.mu.Unlock()
-		return err
+		return nil, err
 	}
 	if s.ctx == nil {
 		s.mu.Unlock()
-		return errors.New("managed speech has not started yet")
+		return nil, errors.New("managed speech has not started yet")
 	}
 	if s.process != nil && (phase == "install" || phase == "download") {
 		s.mu.Unlock()
-		return errors.New("stop managed speech before changing runtime files")
+		return nil, errors.New("stop managed speech before changing runtime files")
 	}
 	s.busy = true
 	s.mu.Unlock()
@@ -32,14 +33,14 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 			s.mu.Lock()
 			s.busy = false
 			s.mu.Unlock()
-			return err
+			return nil, err
 		}
 	}
 	s.mu.Lock()
 	if s.closed {
 		s.busy = false
 		s.mu.Unlock()
-		return ErrNotReady
+		return nil, ErrNotReady
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.operationCancel = cancel
@@ -48,6 +49,7 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 	s.status.Acquisition = AcquisitionProgress{}
 	s.status.Operation = Operation{ID: operationSequence.Add(1), Kind: phase, Model: model, Outcome: OutcomeRunning}
 	s.completion = &operationCompletion{done: make(chan struct{})}
+	handle := &OperationHandle{id: s.status.Operation.ID, completion: s.completion}
 	s.status.Error = ""
 	s.status.Progress = -1
 	if state != "" {
@@ -127,5 +129,5 @@ func (s *worker) runOperation(phase, state string, guard bool, model string, wor
 		}
 		s.publicationMu.Unlock()
 	}()
-	return nil
+	return handle, nil
 }

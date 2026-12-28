@@ -29,6 +29,34 @@ type operationCompletion struct {
 	cause  error
 }
 
+// OperationHandle retains the result of one admitted operation. Multiple
+// goroutines may wait, including after another operation starts or the manager
+// closes. Releasing the handle allows the old result to be collected.
+type OperationHandle struct {
+	id         uint64
+	completion *operationCompletion
+}
+
+// ID is the operation ID reported in status snapshots.
+func (h *OperationHandle) ID() uint64 { return h.id }
+
+// Wait returns the terminal record and classifies failures as [Manager.WaitOperation]
+// does. Canceling ctx only ends this wait. Do not block a Changed callback here.
+func (h *OperationHandle) Wait(ctx context.Context) (Operation, error) {
+	if h == nil || h.completion == nil {
+		return Operation{}, ErrNotReady
+	}
+	select {
+	case <-ctx.Done():
+		return Operation{}, ctx.Err()
+	case <-h.completion.done:
+		if err := ctx.Err(); err != nil {
+			return Operation{}, err
+		}
+		return h.completion.outcome()
+	}
+}
+
 // WaitOperation waits for one admitted operation, including the initial
 // inspection by [Manager.Initialize]. Pass the ID from a status snapshot.
 // If another operation has already replaced that ID, WaitOperation returns
@@ -78,15 +106,19 @@ func (m *Manager) WaitOperation(ctx context.Context, instanceID string, operatio
 		if owner.Err() != nil {
 			return Operation{}, ErrNotReady
 		}
-		op := completion.result
-		switch op.Outcome {
-		case OutcomeSucceeded:
-			return op, nil
-		case OutcomeCancelled:
-			return op, context.Canceled
-		default:
-			return op, &hostError{ErrOperationFailed.Error(), errors.Join(ErrOperationFailed, completion.cause)}
-		}
+		return completion.outcome()
+	}
+}
+
+func (completion *operationCompletion) outcome() (Operation, error) {
+	op := completion.result
+	switch op.Outcome {
+	case OutcomeSucceeded:
+		return op, nil
+	case OutcomeCancelled:
+		return op, context.Canceled
+	default:
+		return op, &hostError{ErrOperationFailed.Error(), errors.Join(ErrOperationFailed, completion.cause)}
 	}
 }
 

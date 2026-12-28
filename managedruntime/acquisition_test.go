@@ -62,7 +62,7 @@ func TestDownloadStreamsProgressBeforeVerifiedTerminal(t *testing.T) {
 	}
 	defer s.Close()
 	waitWorker(t, s, "installed")
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.After(testwait.Limit)
@@ -118,7 +118,7 @@ func TestDownloadCannotSucceedWithoutInstalledModel(t *testing.T) {
 	s := testWorker(t, &workerAdapter{installed: true})
 	waitWorker(t, s, "installed")
 	s.adapter = &noAcquisitionAdapter{workerAdapter{installed: true}}
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()
@@ -140,7 +140,7 @@ func TestTerminalPublicationAllowsNextAdmission(t *testing.T) {
 		}
 	}
 	s.publicationMu.Unlock()
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -157,7 +157,7 @@ func TestDownloadPublishesTerminalResult(t *testing.T) {
 	a := &workerAdapter{installed: true}
 	s := testWorker(t, a)
 	waitWorker(t, s, "installed")
-	if err := s.DownloadModel("nemotron-3.5"); err != nil {
+	if _, err := s.DownloadModel("nemotron-3.5"); err != nil {
 		t.Fatal(err)
 	}
 	waitWorker(t, s, "installed")

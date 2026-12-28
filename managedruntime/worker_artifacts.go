@@ -53,13 +53,13 @@ type backendInstaller interface {
 	InstallBackend(context.Context, string, func(float64)) (string, error)
 }
 
-func (s *worker) InstallBackend(backend string) error {
+func (s *worker) InstallBackend(backend string) (*OperationHandle, error) {
 	if !knownBackend(backend) {
-		return errors.New("choose a supported runtime binary")
+		return nil, errors.New("choose a supported runtime binary")
 	}
 	a, ok := s.adapter.(backendInstaller)
 	if !ok {
-		return errors.New("this provider does not support explicit backend selection")
+		return nil, errors.New("this provider does not support explicit backend selection")
 	}
 	return s.replaceRuntime(func(ctx context.Context, progress func(float64)) (string, error) {
 		return a.InstallBackend(ctx, backend, progress)
@@ -67,12 +67,12 @@ func (s *worker) InstallBackend(backend string) error {
 }
 
 // replaceRuntime owns the runtime files until the installation publishes.
-func (s *worker) replaceRuntime(install func(context.Context, func(float64)) (string, error)) error {
+func (s *worker) replaceRuntime(install func(context.Context, func(float64)) (string, error)) (*OperationHandle, error) {
 	// Fence a child whose endpoint was cleared but whose Job Object is still
 	// draining, and prevent another owner starting until publication finishes.
 	owner := s.providerProcess
 	if !owner.mu.TryLock() {
-		return errProviderRunning
+		return nil, errProviderRunning
 	}
 	if owner.process != nil {
 		select {
@@ -80,20 +80,20 @@ func (s *worker) replaceRuntime(install func(context.Context, func(float64)) (st
 			owner.process = nil
 		default:
 			owner.mu.Unlock()
-			return errProviderRunning
+			return nil, errProviderRunning
 		}
 	}
-	err := s.install(func(ctx context.Context, progress func(float64)) (string, error) {
+	h, err := s.install(func(ctx context.Context, progress func(float64)) (string, error) {
 		defer owner.mu.Unlock()
 		return install(ctx, progress)
 	}, true)
 	if err != nil {
 		owner.mu.Unlock()
 	}
-	return err
+	return h, err
 }
 
-func (s *worker) Install() error {
+func (s *worker) Install() (*OperationHandle, error) {
 	s.mu.Lock()
 	installed := s.status.Backend != "" || s.status.State == "error"
 	s.mu.Unlock()
@@ -104,8 +104,8 @@ func (s *worker) Install() error {
 	return s.install(s.adapter.Install, false)
 }
 
-func (s *worker) install(install func(context.Context, func(float64)) (string, error), guard bool) error {
-	return s.run("install", "installing", guard, func(ctx context.Context) error {
+func (s *worker) install(install func(context.Context, func(float64)) (string, error), guard bool) (*OperationHandle, error) {
+	return s.runOperation("install", "installing", guard, "", func(ctx context.Context) error {
 		s.mu.Lock()
 		running := s.process != nil
 		s.mu.Unlock()
@@ -157,13 +157,13 @@ func (s *worker) recheck() {
 	}
 }
 
-func (s *worker) DownloadModel(id string) error {
+func (s *worker) DownloadModel(id string) (*OperationHandle, error) {
 	if !s.supportsModel(id) {
-		return errors.New("choose a supported managed speech model")
+		return nil, errors.New("choose a supported managed speech model")
 	}
 	for _, model := range s.GetStatus().Models {
 		if model.ID == id && model.RequiresUpdate {
-			return ErrUpdateRequired
+			return nil, ErrUpdateRequired
 		}
 	}
 	return s.runOperation("download", "installing", false, id, func(ctx context.Context) error {
