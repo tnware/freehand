@@ -159,8 +159,15 @@ func TestLocalSpeakerSelection(t *testing.T) {
 	o := local.Options{Directory: t.TempDir(), Provider: managedruntime.NeMoSpeechCPP, Model: "parakeet-tdt", DiarizationModel: "sortformer"}
 	ctx, cancel := context.WithTimeout(t.Context(), testwait.Limit)
 	defer cancel()
-	if err := local.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.DiarizationModel}) {
+	var steps []string
+	installer := local.Installer{Completed: func(op managedruntime.Operation) {
+		steps = append(steps, op.Kind+op.Model)
+	}}
+	if err := installer.Install(ctx, o); err != nil || !slices.Equal(f.Downloads, []string{o.Model, o.DiarizationModel}) {
 		t.Fatal("companion selection", err)
+	}
+	if !slices.Equal(steps, []string{"startup", "install", "download" + o.Model, "download" + o.DiarizationModel}) {
+		t.Fatal("unexpected setup completion order", steps)
 	}
 	e, err := local.Open(ctx, o)
 	if err != nil {

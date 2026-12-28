@@ -17,6 +17,16 @@ type Installer struct {
 	// OpenArtifact supplies pinned bytes, for example from an offline cache.
 	// The manager verifies the data. A missing file never triggers a network fallback.
 	OpenArtifact func(context.Context, managedruntime.ArtifactRequest) (io.ReadCloser, error)
+	// Completed optionally receives each successful inspection, engine install
+	// and model download. It runs synchronously between steps and before return.
+	Completed func(managedruntime.Operation)
+}
+
+func (s Installer) finish(op managedruntime.Operation, err error) error {
+	if err == nil && s.Completed != nil {
+		s.Completed(op)
+	}
+	return operationError(op, err)
 }
 
 // Install installs or repairs the engine and acquires each selected model.
@@ -47,7 +57,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if err = m.Initialize(context.WithoutCancel(ctx)); err != nil {
 		return err
 	}
-	if err = operationError(m.WaitOperation(ctx, i.ID, 0)); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
+	if err = s.finish(m.WaitOperation(ctx, i.ID, 0)); err != nil && !errors.Is(err, managedruntime.ErrIntegrity) {
 		return fmt.Errorf("inspect: %w", err)
 	}
 	if err = ctx.Err(); err != nil {
@@ -62,7 +72,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = operationError(op.Wait(ctx)); err != nil {
+	if err = s.finish(op.Wait(ctx)); err != nil {
 		return fmt.Errorf("install: %w", err)
 	}
 	for _, id := range []string{i.Model, i.DiarizationModel, i.SpeechModel} {
@@ -76,7 +86,7 @@ func (s Installer) Install(ctx context.Context, o Options) (err error) {
 		if err != nil {
 			return err
 		}
-		if err = operationError(op.Wait(ctx)); err != nil {
+		if err = s.finish(op.Wait(ctx)); err != nil {
 			return fmt.Errorf("download model: %w", err)
 		}
 	}

@@ -21,7 +21,7 @@ The root architecture tests inspect the resolved package/module graph with works
 
 [ARCHITECTURE.md](ARCHITECTURE.md) records package dependencies, state ownership, and the host boundary. Keep it aligned when adding or moving a package.
 
-Keep wire contracts and their fixtures in `inference`/`realtime`, backend capability definitions in `compatibility`, and model-specific restrictions in `modelprofile`. Keep installation, catalog, process lifetime, and bounded output under `managedruntime`; its artifact and process packages stay private. Audio device access, application settings, credential persistence, workflow fallback, and UI belong to consumers.
+Keep single-installation workflows in `local`. Keep wire contracts and their fixtures in `inference`/`realtime`, backend capability definitions in `compatibility`, and model-specific restrictions in `modelprofile`. Keep installation, catalog, process lifetime, and bounded output under `managedruntime`; its artifact and process packages stay private. Audio device access, application settings, credential persistence, workflow fallback, and UI belong to consumers.
 
 Follow the testing rules in [AGENTS.md](AGENTS.md#tests). Preserve existing protocol fixtures and move tests with their owner. A new model or backend needs explicit per-role qualification, option and language restrictions, request/response fixtures, cancellation and failure handling, and public documentation. Do not infer behavior from inventory IDs. Generic support does not justify exposing specialized controls.
 
@@ -35,7 +35,7 @@ Keep deterministic tests, builds, native process execution, and live model accep
 
 Use a pull request for code changes. **Library checks** looks for whitespace errors in the PR diff, validates the release JSON, and runs actionlint when workflows change. A new push cancels the previous run on that PR.
 
-Changes confined to documentation, workflows, and release metadata skip the Go tests. Other changes, including test fixtures, run tests and vet on Linux and Windows. macOS runs too when `managedruntime`, a package it imports, or a module dependency changes. Linux checks formatting and module hygiene. Linux and macOS test with the race detector. Run **Library checks** manually for the full matrix on any revision. Keep local absolute paths and workspace replacements out of the module.
+Changes confined to documentation, workflows, and release metadata skip the Go tests. Other changes, including test fixtures, run tests and vet on Linux and Windows. Changes to `local`, `managedruntime`, packages imported by `managedruntime` or module dependencies also run on macOS. Linux checks formatting and module hygiene. Linux and macOS test with the race detector. Run **Library checks** manually for the full matrix on any revision. Keep local absolute paths and workspace replacements out of the module.
 
 ### Releasing the Go module
 

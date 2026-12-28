@@ -194,7 +194,7 @@ func transcribe(ctx context.Context, dir, path string, setup bool) (text string,
 
 To load Magpie alongside a NeMo transcription model, set `opts.SpeechModel = "magpie-tts"` for setup and startup. Supply the original voice name to `engine.SynthesizeSpeech(ctx, local.SpeechRequest{Input: text, Voice: "John", Language: "en-US"})`. The engine applies the installed revision's voice mapping automatically and returns PCM16 WAV bytes. Playback belongs to the caller.
 
-Use `managedruntime` directly for dynamic inventory, progress callbacks or a different inference client. The [local engine guide](managedruntime/README.md) covers setup, updates, offline files, shared use and each engine's hardware support.
+Use `local.Installer.Completed` to report each successful setup step. For dynamic inventory, byte-level progress or a different inference client, use `managedruntime` directly. The [local engine guide](managedruntime/README.md) covers setup, updates, offline files, shared use and each engine's hardware support.
 
 ## Batch transcription command
 

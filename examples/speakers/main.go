@@ -39,7 +39,17 @@ func run() (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if *setup {
-		return local.Install(ctx, opts)
+		installer := local.Installer{Completed: func(op managedruntime.Operation) {
+			switch op.Kind {
+			case "startup":
+				fmt.Fprintln(os.Stderr, "Inspected installation")
+			case "install":
+				fmt.Fprintln(os.Stderr, "Engine ready")
+			case "download":
+				fmt.Fprintln(os.Stderr, "Model ready", op.Model)
+			}
+		}}
+		return installer.Install(ctx, opts)
 	}
 	engine, err := local.Open(ctx, opts)
 	if errors.Is(err, managedruntime.ErrNotReady) || errors.Is(err, managedruntime.ErrNotInstalled) {
