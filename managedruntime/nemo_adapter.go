@@ -487,5 +487,5 @@ func (a *nemoAdapter) startConfigured(ctx context.Context, cfg workerConfig) (pr
 	}
 	// Readiness uses the server origin; speech clients append their routes to
 	// the OpenAI-compatible API base, which includes NeMo's /v1 prefix.
-	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, FileDiarization: cfg.DiarizationModel != "", Realtime: q.Realtime, Profile: q.Profile}, nil
+	return p, runtimeEndpoint{Enabled: true, BaseURL: base + "/v1", Model: identity, SpeechModel: speechIdentity, FileDiarization: cfg.DiarizationModel != "", Realtime: q.Realtime, Profile: q.Profile, SwappedVoices: speech.revision == mislabeledMagpieRevision}, nil
 }

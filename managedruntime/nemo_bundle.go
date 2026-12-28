@@ -14,6 +14,14 @@ import (
 var nemoCodecSpec = modelSpec{"nvidia/nemo-nano-codec-22khz-1.89kbps-21.5fps", "fc00890b604aa2de298d2641ffc6c5f6caf8c4d7", "nemo_nano_codec_22khz_1.89kbps_21.5fps.decoder.f16.gguf", "cc86d36d821a27cdc1d4ef600a3e2b0dabe76e88fcc2a8652d9543134c07ef2d", 78823104}
 var nemoTokenizerArchive = modelSpec{"nvidia/magpie_tts_multilingual_357m", "19806879b16d3f2ccf28fb112b1bcd16a3c7923e", "magpie_tts_multilingual_357m.nemo", "169144a64f6d775178696914e5aad8282db44820e73341d5f9a4e7865fac1f26", 31076864}
 
+// This Magpie file lists its voices as John, Sofia, Aria, Jason, Leo, but the
+// checkpoint's own speakers.json, pinned below, numbers them differently. The
+// server trusts the file, so "John" speaks as Aria. It also accepts the numbers,
+// which are right.
+const mislabeledMagpieRevision = "19806879b16d3f2ccf28fb112b1bcd16a3c7923e"
+
+var magpieSpeakerIDs = map[string]string{"Aria": "0", "Jason": "1", "John": "2", "Leo": "3", "Sofia": "4"}
+
 type nemoTokenizerMember struct {
 	name, sha256 string
 	size         int64

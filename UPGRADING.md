@@ -2,6 +2,10 @@
 
 What to change in your code when you move to a new version. [CHANGELOG.md](CHANGELOG.md) lists every change, and holds the upgrade notes for 0.1.0.
 
+## 0.4.1
+
+- **Magpie voices.** The downloaded Magpie file gives its voices the wrong names, so asking for John spoke as Aria. Send `ResolvedEndpoint.Voice(name)` as the voice of every managed speech request. Nothing has to be downloaded again.
+
 ## 0.4.0
 
 - **Realtime errors.** `Open`, `Options.Validate` and `Session.Wait` now return `*realtime.Error` with a `Kind` and, when the server refused the connection, its HTTP `Status`. Error text has changed, so compare `Kind` with the `realtime.Kind` constants, or use `errors.Is` with `context.Canceled` and `context.DeadlineExceeded`. `realtime.ErrAudioOverflow` is unchanged.

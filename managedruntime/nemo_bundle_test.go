@@ -213,6 +213,18 @@ func TestManagerCombinedRoleLeasesAndSelectionFence(t *testing.T) {
 	if asr.BaseURL != speech.BaseURL || asr.Generation != speech.Generation || speech.Model != "actual Magpie name" || speech.CatalogModel != "magpie-tts" || speech.Contract.Role != compatibility.Speech {
 		t.Fatalf("incoherent role leases: asr=%+v speech=%+v", asr, speech)
 	}
+	// Each offered voice needs its own speaker; any other value is the caller's.
+	speakers := map[string]string{}
+	for _, name := range speech.Contract.Behavior.Voices {
+		id := speech.Voice(name)
+		if id == name || speakers[id] != "" {
+			t.Errorf("voice %q is sent as %q, also used for %q", name, id, speakers[id])
+		}
+		speakers[id] = name
+	}
+	if speakers["2"] != "John" || speech.Voice("default") != "default" || asr.Voice("John") != "John" {
+		t.Errorf("voices = %v", speakers)
+	}
 	changed := i
 	changed.SpeechModel = ""
 	if err := m.SetInstance(changed); err != nil {
