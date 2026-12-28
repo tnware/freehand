@@ -19,6 +19,27 @@ func TestInstanceQualificationAndInventoryBounds(t *testing.T) {
 			t.Fatalf("contract %+v: %v", c, err)
 		}
 	}
+	if c, err := QualifyInstance(valid, compatibility.Transcription); err != nil || c.Behavior.Capabilities.FileDiarization {
+		t.Fatal("advertised missing companion", err)
+	}
+	if _, err := QualifyInstance(valid, compatibility.Diarization); err == nil {
+		t.Fatal("qualified missing companion")
+	}
+	if c, err := Qualify(valid.Provider, valid.Model, compatibility.Transcription); err != nil || !c.Behavior.Capabilities.FileDiarization {
+		t.Fatal("changed catalog contract", err)
+	}
+	withCompanion := valid
+	withCompanion.DiarizationModel = "sortformer"
+	if c, err := QualifyInstance(withCompanion, compatibility.Transcription); err != nil || !c.Behavior.Capabilities.FileDiarization {
+		t.Fatal("lost selected companion", err)
+	}
+	if c, err := QualifyInstance(withCompanion, compatibility.Diarization); err != nil || c.ModelProfile != modelprofile.Sortformer {
+		t.Fatal("wrong companion", err)
+	}
+	withCompanion.DiarizationModel = "magpie-tts"
+	if _, err := QualifyInstance(withCompanion, compatibility.Transcription); err == nil {
+		t.Fatal("accepted invalid companion")
+	}
 	for _, role := range []compatibility.Role{compatibility.PostProcessing, compatibility.Speech, "unknown"} {
 		if _, err := Qualify(valid.Provider, valid.Model, role); err == nil {
 			t.Fatalf("accepted role %s", role)

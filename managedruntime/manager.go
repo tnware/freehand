@@ -286,7 +286,7 @@ func (m *Manager) ResolveFor(expected Instance, role compatibility.Role) (Resolv
 			return ResolvedEndpoint{}, ErrNotReady
 		}
 		catalogModel := i.ModelForRole(role)
-		c, err := Qualify(i.Provider, catalogModel, role)
+		c, err := i.contract(role)
 		if err != nil {
 			return ResolvedEndpoint{}, err
 		}

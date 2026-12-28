@@ -85,6 +85,10 @@ Each request includes the expected size, digest and filename. For release archiv
 
 Return a fresh stream that honors cancellation. The manager closes it, enforces size and digest checks and owns installation. A cache miss or verification failure ends the operation without a network fallback. The host owns authentication and redirects and can set shorter deadlines. For host sources the manager allows ten minutes times the archive count for the entire engine bundle, including extraction and verification. Each model gets 45 minutes including all companions. Omitting the callback keeps the built-in download routes.
 
+## Selection and readiness
+
+Use `Qualify` to check a catalog model. Use `QualifyInstance` to check a saved selection, including the selected companion for a role. For example, a Parakeet instance without a diarizer cannot supply file labels. Neither check touches storage or guarantees readiness. Use the live endpoint from `ResolveFor` when sending a request.
+
 ## Concurrent controllers
 
 Use `ResolveFor` with the exact captured instance and requested role for each new request. It returns the current endpoint and qualified model/backend contract. A change to one instance allows other instances to keep resolving and admitting work. Inventory transactions still block the whole manager. If runtime changes can overlap inference, coordinate request admission through `CheckIdle` and cancel affected work before changing or closing runtimes. Calls to `CheckIdle` can overlap across instances. The guard receives no instance ID, so a policy that rejects changes during any active request still affects all instances. Never send a remote service's credentials or headers to a managed endpoint, and never silently fall back to a remote server.

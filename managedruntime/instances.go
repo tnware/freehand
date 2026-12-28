@@ -126,6 +126,25 @@ func Qualify(id ProviderID, model string, role compatibility.Role) (Contract, er
 	return p.qualify(model, role)
 }
 
+// QualifyInstance describes a valid selection without inspecting files or
+// starting a process. Unlike [Qualify], it accounts for selected companions.
+// Use [Manager.ResolveFor] to check what the running instance can serve.
+func QualifyInstance(i Instance, role compatibility.Role) (Contract, error) {
+	if err := ValidateInstance(i); err != nil {
+		return Contract{}, err
+	}
+	return i.contract(role)
+}
+
+// The manager has already validated its inventory.
+func (i Instance) contract(role compatibility.Role) (Contract, error) {
+	c, err := Qualify(i.Provider, i.ModelForRole(role), role)
+	if role == compatibility.Transcription && i.DiarizationModel == "" {
+		c.Behavior.Capabilities.FileDiarization = false
+	}
+	return c, err
+}
+
 var instanceIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 // ValidateInstance checks the instance ID, display name, provider, and model
