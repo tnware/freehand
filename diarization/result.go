@@ -14,6 +14,8 @@
 // unambiguous overlaps fill missing labels. An ID identifies a speaker
 // within one recording and cannot identify that person in other recordings.
 //
+// Use [Merge] to combine results from separate tracks of one recording.
+//
 // # Reviewing a transcript
 //
 // Use [Result.Rename] to name a speaker or [Result.Reassign] to correct
@@ -115,11 +117,11 @@ type Turn struct {
 }
 
 // Result keeps source units and measured activity independent of corrections.
-// Use [Group] or [Align] to construct it and [Result.Clone] before editing.
+// Use [Group], [Align] or [Merge] to construct it and [Result.Clone] before editing.
 type Result struct {
 	// RecordingID is the ID supplied with the transcript.
 	RecordingID string `json:"recordingId"`
-	// Text is the original transcript text.
+	// Text is the original transcript text, or the turns joined by [Merge].
 	Text string `json:"text"`
 	// Words is the recognizer's words, unaffected by corrections.
 	Words []Unit `json:"words"`

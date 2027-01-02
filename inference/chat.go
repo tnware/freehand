@@ -11,16 +11,61 @@ import (
 
 const maxChatRequest = 2 << 20
 
-// ChatCompletion sends a system prompt and a user prompt in one non-streaming
-// request. It limits the encoded request to 2 MiB and the response to 1 MiB.
-// If the server reports a "length" finish reason, it returns an [Error] of
-// kind [KindIncompleteResponse] and withholds the partial reply.
+type chatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+func chatMessages(input ChatRequest) ([]chatMessage, error) {
+	if len(input.Messages) == 0 {
+		return []chatMessage{
+			{Role: "system", Content: input.SystemPrompt},
+			{Role: "user", Content: input.UserPrompt},
+		}, nil
+	}
+	messages := make([]chatMessage, 0, len(input.Messages)+1)
+	if input.SystemPrompt != "" && input.Messages[0].Role != "system" {
+		messages = append(messages, chatMessage{Role: "system", Content: input.SystemPrompt})
+	}
+	for _, m := range input.Messages {
+		switch m.Role {
+		case "system", "user", "assistant":
+		default:
+			return nil, &Error{Kind: KindInvalidSettings, Message: "chat message role must be system, user, or assistant"}
+		}
+		if strings.TrimSpace(m.Content) == "" {
+			return nil, &Error{Kind: KindInvalidSettings, Message: "chat message content is required"}
+		}
+		messages = append(messages, chatMessage(m))
+	}
+	return messages, nil
+}
+
+// exceedsChatRequest reports whether messages cannot fit in maxChatRequest. It
+// counts a lower bound of their encoded size, since JSON never shortens a
+// string, so that oversized input fails before it is copied for encoding.
+func exceedsChatRequest(messages []chatMessage) bool {
+	total := 0
+	for _, m := range messages {
+		total += len(`{"role":"","content":""}`) + len(m.Role) + len(m.Content)
+		if total > maxChatRequest {
+			return true
+		}
+	}
+	return false
+}
+
+// ChatCompletion sends a system prompt and a user prompt, or the conversation
+// in [ChatRequest.Messages], in one non-streaming request. It limits the
+// encoded request to 2 MiB and the response to 1 MiB. If the server reports a
+// "length" finish reason, it returns an [Error] of kind
+// [KindIncompleteResponse] and withholds the partial reply.
 func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCompletionResult, error) {
 	selected, err := input.Endpoint.snapshot()
 	if err != nil {
 		return ChatCompletionResult{}, err
 	}
-	model, key, systemPrompt, userPrompt := input.Model, selected.APIKey, input.SystemPrompt, input.UserPrompt
+	model, key := input.Model, selected.APIKey
 	contract, err := modelprofile.PrepareCleanup(input.ModelProfile, input.CompatibilityProfile, input.Options)
 	if err != nil {
 		return ChatCompletionResult{}, &Error{Kind: KindInvalidSettings, Message: err.Error()}
@@ -28,23 +73,24 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	if err := requireModel(contract, model, "chat"); err != nil {
 		return ChatCompletionResult{}, err
 	}
-	type message struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
+	messages, err := chatMessages(input)
+	if err != nil {
+		return ChatCompletionResult{}, err
+	}
+	tooLarge := &Error{Kind: KindRequestTooLarge, Message: "post-processing request exceeds 2 MiB"}
+	if exceedsChatRequest(messages) {
+		return ChatCompletionResult{}, tooLarge
 	}
 	request := struct {
-		Model           string    `json:"model"`
-		Messages        []message `json:"messages"`
-		Temperature     float64   `json:"temperature"`
-		Stream          bool      `json:"stream"`
-		MaxTokens       int       `json:"max_tokens,omitempty"`
-		ReasoningEffort string    `json:"reasoning_effort,omitempty"`
+		Model           string        `json:"model"`
+		Messages        []chatMessage `json:"messages"`
+		Temperature     float64       `json:"temperature"`
+		Stream          bool          `json:"stream"`
+		MaxTokens       int           `json:"max_tokens,omitempty"`
+		ReasoningEffort string        `json:"reasoning_effort,omitempty"`
 	}{
-		Model: model,
-		Messages: []message{
-			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: userPrompt},
-		},
+		Model:       model,
+		Messages:    messages,
 		Temperature: 0,
 		Stream:      false,
 	}
@@ -62,7 +108,7 @@ func (c *Client) ChatCompletion(ctx context.Context, input ChatRequest) (ChatCom
 	}
 	if len(body) > maxChatRequest {
 		clear(body)
-		return ChatCompletionResult{}, &Error{Kind: KindRequestTooLarge, Message: "post-processing request exceeds 2 MiB"}
+		return ChatCompletionResult{}, tooLarge
 	}
 	payload := newRequestPayload(body)
 	defer payload.release()

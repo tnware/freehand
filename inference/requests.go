@@ -115,10 +115,22 @@ type ChatRequest struct {
 	Options compatibility.CleanupOptions
 	// Model is the name the server knows the model by.
 	Model string
-	// SystemPrompt is the instruction for the model.
+	// SystemPrompt is the instruction for the model. With Messages, it is sent
+	// first unless they already start with a system message.
 	SystemPrompt string
-	// UserPrompt is the text to work on.
+	// UserPrompt is the text to work on. It is not sent with Messages.
 	UserPrompt string
+	// Messages is a conversation to send instead of UserPrompt, oldest first.
+	// Leave it empty to send SystemPrompt and UserPrompt.
+	Messages []ChatMessage
+}
+
+// ChatMessage is one message of a conversation in [ChatRequest].
+type ChatMessage struct {
+	// Role is the author: "system", "user", or "assistant".
+	Role string
+	// Content is the text of the message. It must not be blank.
+	Content string
 }
 
 // MetadataRequest selects a model inventory or health check. Leave HealthPath
