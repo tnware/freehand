@@ -5,6 +5,9 @@
 // container at the supplied sample rate. Use [ValidatePCM16WAV] to check
 // that a received WAV contains a complete, nonempty PCM16 recording.
 //
+// For a recording too long to hold in memory, [NewWAVWriter] appends samples
+// to a file. [RepairPCM16WAVFile] recovers one that was interrupted.
+//
 // For live audio, [NewFramePipe] allocates a pool of 20 ms frames for
 // 16 kHz mono PCM16. One producer writes capture buffers while one consumer
 // reads and releases frames. Stop the producer before closing the pipe.
